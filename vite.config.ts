@@ -44,7 +44,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Client-side routes (e.g. /dashboard) load index.html when offline
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
+        // Never serve index.html for API calls, app downloads or Android asset links
+        navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/\.well-known\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

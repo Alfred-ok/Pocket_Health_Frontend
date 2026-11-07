@@ -7,6 +7,7 @@ import Checkbox from "../form/input/Checkbox";
 import Button from "../ui/button/Button";
 import api from "../../api/axios";
 import { useAuthStore } from "../../store/authStore";
+import AppDownload from "./AppDownload";
 
 export default function SignInForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -134,6 +135,8 @@ export default function SignInForm() {
               </Link>
             </p>
           </div>
+
+          <AppDownload />
         </div>
       </div>
     </div>
