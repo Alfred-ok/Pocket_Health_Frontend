@@ -6,6 +6,8 @@ import Input from "../form/input/InputField";
 import Checkbox from "../form/input/Checkbox";
 import api from "../../api/axios";
 import { useAuthStore } from "../../store/authStore";
+import providersApi from "../../api/providersApi";
+import ProviderDetailsFields, { emptyProviderDetails, toProviderBody } from "./ProviderDetailsFields";
 
 export default function SignUpForm() {
   const [showPassword, setShowPassword] = useState(false);
@@ -13,6 +15,7 @@ export default function SignUpForm() {
   const [email, setEmail] = useState("");
   const [pin, setPin] = useState("");
   const [userCategory, setUserCategory] = useState("patient");
+  const [providerDetails, setProviderDetails] = useState(emptyProviderDetails);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -35,6 +38,11 @@ export default function SignUpForm() {
       });
       const { accessToken, userId, status } = res.data.data;
       setAuth({ userId, email, userCategory, status }, accessToken);
+      if (userCategory === "provider") {
+        // Without this record the provider is invisible to patients. If it fails here,
+        // ProviderSetupGate asks for the details again after sign-in.
+        await providersApi.create(toProviderBody(userId, providerDetails)).catch(() => undefined);
+      }
       navigate("/");
     } catch (err: any) {
       setError(
@@ -129,6 +137,10 @@ export default function SignUpForm() {
                   <option value="provider">Healthcare Provider</option>
                 </select>
               </div>
+
+              {userCategory === "provider" && (
+                <ProviderDetailsFields value={providerDetails} onChange={setProviderDetails} />
+              )}
 
               {/* Terms */}
               <div className="flex items-center gap-3">

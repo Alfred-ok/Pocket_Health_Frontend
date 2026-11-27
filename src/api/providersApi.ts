@@ -9,7 +9,31 @@ export interface ProviderSearchParams {
   available?: boolean;
 }
 
+export interface ProviderCreateBody {
+  userId: string;
+  providerName: string;
+  category: string;
+  specialty?: string;
+  location?: string;
+  region?: string;
+  rates?: number;
+  isAvailable?: boolean;
+}
+
+/** True when the backend says this user has no provider record yet. */
+export function isProviderMissingError(err: unknown): boolean {
+  const e = err as { response?: { status?: number; data?: { message?: string } } };
+  const msg = e.response?.data?.message ?? "";
+  return e.response?.status === 404 || /provider not found/i.test(msg);
+}
+
 const providersApi = {
+  /** Creates the directory record that makes a provider visible to patients. */
+  create: async (body: ProviderCreateBody) => {
+    const res = await api.post<ApiResponse<Provider>>("/providers", body);
+    return res.data.data;
+  },
+
   search: async (params: ProviderSearchParams) => {
     const res = await api.get<ApiResponse<Provider[]>>("/providers/search", { params });
     return res.data.data;
