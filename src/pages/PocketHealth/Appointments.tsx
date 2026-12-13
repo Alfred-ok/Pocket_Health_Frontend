@@ -12,6 +12,8 @@ import { useActiveProfile } from "../../hooks/useActiveProfile";
 import { useMyProvider } from "../../hooks/useMyProvider";
 import appointmentsApi from "../../api/appointmentsApi";
 import type { Appointment } from "../../types/pocketHealth";
+import { visitLabel } from "../../constants/visitTypes";
+import ProviderQuickMenu from "../../components/PocketHealth/ProviderQuickMenu";
 
 type StatusFilter = "all" | "pending" | "completed" | "cancelled";
 
@@ -72,7 +74,7 @@ export default function Appointments() {
     () =>
       filtered.map((a) => ({
         id: a.appointmentId,
-        title: role === "provider" ? patientName(a) : a.provider.providerName,
+        title: `${role === "provider" ? patientName(a) : a.provider.providerName}${a.visitType === "review" ? " (review)" : ""}`,
         start: a.scheduledAt,
         extendedProps: { calendar: statusToCalendarClass[a.status] ?? "primary" },
       })),
@@ -139,6 +141,7 @@ export default function Appointments() {
             <thead className="border-b border-gray-100 text-xs uppercase text-gray-400 dark:border-gray-800">
               <tr>
                 <th className="px-5 py-3">{role === "provider" ? "Patient" : "Provider"}</th>
+                <th className="px-5 py-3">Visit</th>
                 <th className="px-5 py-3">Date &amp; Time</th>
                 <th className="px-5 py-3">Duration</th>
                 <th className="px-5 py-3">Status</th>
@@ -148,7 +151,7 @@ export default function Appointments() {
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-5 py-6 text-center text-gray-400 dark:text-gray-500">
+                  <td colSpan={6} className="px-5 py-6 text-center text-gray-400 dark:text-gray-500">
                     No appointments found.
                   </td>
                 </tr>
@@ -156,7 +159,22 @@ export default function Appointments() {
               {filtered.map((a) => (
                 <tr key={a.appointmentId} className="border-b border-gray-100 last:border-0 dark:border-gray-800">
                   <td className="px-5 py-3 text-gray-700 dark:text-gray-300">
-                    {role === "provider" ? patientName(a) : a.provider.providerName}
+                    {role === "provider" ? (
+                      patientName(a)
+                    ) : (
+                      <ProviderQuickMenu provider={a.provider} className="font-medium text-gray-800 dark:text-white/90" />
+                    )}
+                  </td>
+                  <td className="px-5 py-3">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        a.visitType === "review"
+                          ? "bg-warning-50 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400"
+                          : "bg-blue-light-50 text-blue-light-700 dark:bg-blue-light-500/15 dark:text-blue-light-300"
+                      }`}
+                    >
+                      {visitLabel("in_person", a.visitType)}
+                    </span>
                   </td>
                   <td className="px-5 py-3 text-gray-500 dark:text-gray-400">
                     {new Date(a.scheduledAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}

@@ -5,9 +5,12 @@ import Backdrop from "./Backdrop";
 import AppSidebar from "./AppSidebar";
 import PermissionPrimer from "../components/PocketHealth/emergency/PermissionPrimer";
 import ProviderSetupGate from "../components/auth/ProviderSetupGate";
+import ProfileCompletionBanner from "../components/common/ProfileCompletionBanner";
+import { useProfileCompletionRefresh } from "../store/profileCompletionStore";
 
 const LayoutContent: React.FC = () => {
   const { isExpanded, isHovered, isMobileOpen } = useSidebar();
+  useProfileCompletionRefresh();
 
   return (
     <div className="min-h-screen xl:flex">
@@ -23,6 +26,7 @@ const LayoutContent: React.FC = () => {
         <div className="p-4 mx-auto bg-indigo-50 dark:bg-indigo-950 max-w-(--breakpoint-2xl) md:p-6">
           <PermissionPrimer />
           <ProviderSetupGate>
+            <ProfileCompletionBanner />
             <Outlet />
           </ProviderSetupGate>
         </div>

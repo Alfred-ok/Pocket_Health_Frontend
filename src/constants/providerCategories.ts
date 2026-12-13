@@ -62,3 +62,59 @@ export function feeLabel(category: string | null | undefined): string {
   if (!category) return "Consultation fee";
   return feeLabels[category.toLowerCase()] ?? "Consultation fee";
 }
+
+// Specialty choices offered per provider category. Anything else can still be entered via "Other".
+export const SPECIALTIES_BY_CATEGORY: Record<string, string[]> = {
+  doctor: [
+    "General Practice",
+    "Family Medicine",
+    "Internal Medicine",
+    "Paediatrics",
+    "Obstetrics & Gynaecology",
+    "General Surgery",
+    "Dentistry",
+  ],
+  nurse: [
+    "General Nursing",
+    "Midwifery",
+    "Paediatric Nursing",
+    "Critical Care Nursing",
+    "Community Health Nursing",
+    "Mental Health Nursing",
+    "Home-Based Care",
+  ],
+  specialist: [
+    "Cardiology",
+    "Dermatology",
+    "Endocrinology",
+    "ENT (Ear, Nose & Throat)",
+    "Gastroenterology",
+    "Nephrology",
+    "Neurology",
+    "Nutrition & Dietetics",
+    "Oncology",
+    "Ophthalmology",
+    "Orthopaedics",
+    "Physiotherapy",
+    "Psychiatry",
+    "Psychology & Counselling",
+    "Pulmonology",
+    "Radiology",
+    "Urology",
+  ],
+  hospital: [
+    "General Hospital",
+    "Specialist Hospital",
+    "Maternity Hospital",
+    "Mission Hospital",
+    "Clinic / Health Centre",
+    "Dispensary",
+    "Rehabilitation Centre",
+  ],
+  pharmacy: ["Retail Pharmacy", "Hospital Pharmacy", "Online Pharmacy"],
+  lab: ["Clinical Laboratory", "Pathology", "Imaging & Radiology", "Diagnostic Centre"],
+  insurer: ["Public Health Insurance (SHA)", "Private Medical Insurance", "Corporate Cover", "Micro-insurance"],
+};
+
+export const specialtiesFor = (category: string | null | undefined): string[] =>
+  SPECIALTIES_BY_CATEGORY[(category ?? "").toLowerCase()] ?? [];

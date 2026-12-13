@@ -7,6 +7,9 @@ import Input from "../form/input/InputField";
 import Label from "../form/Label";
 import Select from "../form/Select";
 import nextOfKinApi, { NextOfKinBody } from "../../api/nextOfKinApi";
+import { refreshProfileCompletion } from "../../store/profileCompletionStore";
+
+const priorityLabel = (p: number) => priorityOptions.find((o) => o.value === String(p))?.label ?? `Priority ${p}`;
 
 const priorityOptions = [
   { value: "1", label: "Primary" },
@@ -58,7 +61,8 @@ export default function NextOfKinCard() {
     try {
       await nextOfKinApi.create(form);
 
-      reload();
+      await reload();
+      refreshProfileCompletion();
       closeModal();
     } catch {
       setError("Failed to save next of kin.");
@@ -67,8 +71,24 @@ export default function NextOfKinCard() {
     }
   };
 
+  const [removingId, setRemovingId] = useState<string | null>(null);
+
+  const handleRemove = async (id: string, name: string) => {
+    if (!window.confirm(`Remove ${name} as a next of kin?`)) return;
+    setRemovingId(id);
+    try {
+      await nextOfKinApi.delete(id);
+      await reload();
+      refreshProfileCompletion();
+    } catch {
+      window.alert("Couldn't remove this next of kin. Please try again.");
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
   return (
-    <div className="p-5 border border-gray-200 rounded-2xl dark:border-gray-800 lg:p-6">
+    <div className="p-5 bg-white border border-gray-200 rounded-2xl dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
 
       <div className="flex items-start justify-between gap-4">
         <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90">
@@ -101,43 +121,46 @@ export default function NextOfKinCard() {
 
       <div className="mt-4 space-y-3">
 
-        {nextOfKin.map((k) => (
-
+        {[...nextOfKin].sort((a, b) => a.priority - b.priority).map((k) => (
           <div
             key={k.nextOfKinId}
-            className="rounded-lg border border-gray-100 p-3 dark:border-gray-800"
+            className="flex items-start gap-3 rounded-xl border border-gray-100 p-3 dark:border-gray-800"
           >
-
-            <p className="text-sm font-medium text-gray-800 dark:text-white/90">
-              {k.fullName}
-            </p>
-
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {k.relationship}
-            </p>
-
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {k.phone1}
-            </p>
-
-            {k.phone2 && (
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-600 dark:bg-brand-900/30 dark:text-brand-300">
+              {k.fullName.trim().charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium text-gray-800 dark:text-white/90">{k.fullName}</p>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    k.priority === 1
+                      ? "bg-brand-50 text-brand-600 dark:bg-brand-900/30 dark:text-brand-300"
+                      : "bg-gray-100 text-gray-600 dark:bg-white/5 dark:text-gray-400"
+                  }`}
+                >
+                  {priorityLabel(k.priority)}
+                </span>
+              </div>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                {k.phone2}
+                {k.relationship}
+                {k.emergencyType ? ` · ${k.emergencyType}` : ""}
               </p>
-            )}
-
-            {k.emergencyType && (
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {k.emergencyType}
+              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                <a href={`tel:${k.phone1}`} className="hover:text-brand-600">📞 {k.phone1}</a>
+                {k.phone2 && (
+                  <a href={`tel:${k.phone2}`} className="ml-3 hover:text-brand-600">{k.phone2}</a>
+                )}
               </p>
-            )}
-
-            <p className="text-xs font-medium text-brand-500 mt-1">
-              Priority {k.priority}
-            </p>
-
+            </div>
+            <button
+              onClick={() => handleRemove(k.nextOfKinId, k.fullName)}
+              disabled={removingId === k.nextOfKinId}
+              className="shrink-0 rounded-lg px-2 py-1 text-xs text-gray-400 hover:bg-error-50 hover:text-error-600 disabled:opacity-50 dark:hover:bg-error-900/20"
+            >
+              {removingId === k.nextOfKinId ? "Removing…" : "Remove"}
+            </button>
           </div>
-
         ))}
 
       </div>

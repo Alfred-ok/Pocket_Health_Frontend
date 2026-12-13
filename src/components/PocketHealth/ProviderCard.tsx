@@ -6,18 +6,29 @@ import type { Provider } from "../../types/pocketHealth";
 
 const FALLBACK_AVATAR = "/images/ClinicsAvatar.jpg";
 
+export type ProviderIntent = "book" | "consult";
+
 interface ProviderCardProps {
   provider: Provider;
   rating?: number;
+  /** What the patient came to Find Providers to do; carried to the provider page, which opens that flow. */
+  intent?: ProviderIntent | null;
+  /** Regular / review choice carried along with the intent. */
+  visit?: "regular" | "review" | null;
 }
 
-const ProviderCard: React.FC<ProviderCardProps> = ({ provider, rating }) => {
+const INTENT_CTA: Record<ProviderIntent, string> = {
+  book: "Book appointment →",
+  consult: "Consult online →",
+};
+
+const ProviderCard: React.FC<ProviderCardProps> = ({ provider, rating, intent, visit }) => {
   const categoryLabel = categoryLabels[provider.category ?? ""] ?? provider.category ?? "Provider";
   const metaLine = [provider.region, provider.location].filter(Boolean).join(" · ");
 
   return (
     <Link
-      to={`/providers/${provider.providerId}`}
+      to={`/providers/${provider.providerId}${intent ? `?intent=${intent}${visit ? `&visit=${visit}` : ""}` : ""}`}
       className="relative flex flex-col items-center rounded-2xl border border-gray-200 bg-white p-5 text-center transition hover:shadow-theme-md dark:border-gray-800 dark:bg-white/[0.03]"
     >
       <span className="absolute right-4 top-4 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 shadow-theme-xs ring-1 ring-gray-100 dark:bg-gray-800 dark:text-white/90 dark:ring-gray-700">
@@ -55,6 +66,18 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, rating }) => {
           {provider.rates != null ? `KES ${Number(provider.rates).toLocaleString()}` : "Rate on request"}
         </div>
       </div>
+
+      {intent && (
+        <span
+          className={`mt-4 w-full rounded-lg py-2 text-sm font-medium ${
+            provider.isAvailable
+              ? "bg-brand-500 text-white"
+              : "bg-gray-100 text-gray-400 dark:bg-white/5"
+          }`}
+        >
+          {provider.isAvailable ? INTENT_CTA[intent] : "Not available now"}
+        </span>
+      )}
     </Link>
   );
 };

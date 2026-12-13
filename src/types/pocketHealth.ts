@@ -71,6 +71,8 @@ export interface Appointment {
   durationSlot: number;
   status: "pending" | "completed" | "cancelled" | string;
   attended: boolean;
+  /** "regular" or "review"; older rows default to "regular". */
+  visitType?: "regular" | "review" | string;
 }
 
 export interface Consultation {
@@ -82,6 +84,8 @@ export interface Consultation {
   endedAt: string | null;
   amountCharged: number | null;
   status: "scheduled" | "completed" | "cancelled" | string;
+  /** "regular" or "review"; older rows default to "regular". */
+  visitType?: "regular" | "review" | string;
 }
 
 export interface Review {

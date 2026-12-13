@@ -6,16 +6,25 @@ import Input from "../form/input/InputField";
 import Checkbox from "../form/input/Checkbox";
 import api from "../../api/axios";
 import { useAuthStore } from "../../store/authStore";
-import providersApi from "../../api/providersApi";
-import ProviderDetailsFields, { emptyProviderDetails, toProviderBody } from "./ProviderDetailsFields";
+import { PROVIDER_KINDS, ProviderKind, clearProviderKindHint, rememberProviderKind } from "./ProviderDetailsFields";
+
+// Practitioners and facilities both register with the "provider" role. Their remaining
+// details are collected afterwards on "Complete your profile" (ProviderSetupGate) and
+// stay editable from the Profile page.
+type AccountType = "patient" | ProviderKind;
+
+const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
+  { value: "patient", label: "Patient / User" },
+  ...PROVIDER_KINDS,
+];
 
 export default function SignUpForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isChecked, setIsChecked] = useState(false);
   const [email, setEmail] = useState("");
   const [pin, setPin] = useState("");
-  const [userCategory, setUserCategory] = useState("patient");
-  const [providerDetails, setProviderDetails] = useState(emptyProviderDetails);
+  const [accountType, setAccountType] = useState<AccountType>("patient");
+  const userCategory = accountType === "patient" ? "patient" : "provider";
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -37,12 +46,9 @@ export default function SignUpForm() {
         userCategory,
       });
       const { accessToken, userId, status } = res.data.data;
+      if (accountType === "patient") clearProviderKindHint();
+      else rememberProviderKind(accountType);
       setAuth({ userId, email, userCategory, status }, accessToken);
-      if (userCategory === "provider") {
-        // Without this record the provider is invisible to patients. If it fails here,
-        // ProviderSetupGate asks for the details again after sign-in.
-        await providersApi.create(toProviderBody(userId, providerDetails)).catch(() => undefined);
-      }
       navigate("/");
     } catch (err: any) {
       setError(
@@ -129,17 +135,23 @@ export default function SignUpForm() {
                   I am a <span className="text-error-500">*</span>
                 </Label>
                 <select
-                  value={userCategory}
-                  onChange={(e) => setUserCategory(e.target.value)}
+                  value={accountType}
+                  onChange={(e) => setAccountType(e.target.value as AccountType)}
                   className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-800 shadow-theme-xs focus:border-brand-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white/90"
                 >
-                  <option value="patient">Patient</option>
-                  <option value="provider">Healthcare Provider</option>
+                  {ACCOUNT_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
-              {userCategory === "provider" && (
-                <ProviderDetailsFields value={providerDetails} onChange={setProviderDetails} />
+              {accountType !== "patient" && (
+                <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">
+                  You'll add your {accountType === "facility" ? "facility" : "practice"} details on the next
+                  step, and can change them any time from your Profile.
+                </p>
               )}
 
               {/* Terms */}

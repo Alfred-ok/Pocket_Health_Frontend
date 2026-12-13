@@ -9,6 +9,19 @@ import Label from "../form/Label";
 import Select from "../form/Select";
 import profilesApi, { ProfileBody } from "../../api/profilesApi";
 import type { Profile } from "../../types/pocketHealth";
+import { refreshProfileCompletion } from "../../store/profileCompletionStore";
+
+function formatDob(dob: string | null | undefined) {
+  if (!dob) return null;
+  const d = new Date(dob.slice(0, 10) + "T00:00:00");
+  if (Number.isNaN(d.getTime())) return dob;
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  if (now < new Date(now.getFullYear(), d.getMonth(), d.getDate())) age--;
+  return `${d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} (${age} yrs)`;
+}
+
+const capitalize = (v: string | null | undefined) => (v ? v.charAt(0).toUpperCase() + v.slice(1) : v);
 
 const genderOptions = [
   { value: "male", label: "Male" },
@@ -54,7 +67,8 @@ export default function UserInfoCard() {
       } else {
         await profilesApi.create({ ...form, userId: user.userId, isPrimary: true });
       }
-      reload();
+      await reload();
+      refreshProfileCompletion();
       closeModal();
     } catch {
       setSaveError("Failed to save profile. Please check your details and try again.");
@@ -63,15 +77,24 @@ export default function UserInfoCard() {
     }
   };
 
-  const field = (label: string, value: string | null | undefined) => (
+  // Required fields that are empty invite the user to add them; optional ones just show a dash.
+  const field = (label: string, value: string | null | undefined, required = false) => (
     <div>
-      <p className="mb-2 text-xs leading-normal text-gray-500 dark:text-gray-400">{label}</p>
-      <p className="text-sm font-medium text-gray-800 dark:text-white/90">{value || "—"}</p>
+      <p className="mb-1.5 text-xs leading-normal text-gray-500 dark:text-gray-400">{label}</p>
+      {value ? (
+        <p className="text-sm font-medium text-gray-800 dark:text-white/90">{value}</p>
+      ) : required ? (
+        <button onClick={handleOpen} className="text-sm font-medium text-warning-600 hover:underline dark:text-warning-400">
+          + Not added
+        </button>
+      ) : (
+        <p className="text-sm text-gray-400">—</p>
+      )}
     </div>
   );
 
   return (
-    <div className="p-5 border border-gray-200 rounded-2xl dark:border-gray-800 lg:p-6">
+    <div className="p-5 bg-white border border-gray-200 rounded-2xl dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div className="w-full">
           <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90 lg:mb-6">
@@ -94,12 +117,12 @@ export default function UserInfoCard() {
 
           {!loading && profile && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-7 2xl:gap-x-32">
-              {field("Surname", profile.surname)}
+              {field("Surname", profile.surname, true)}
               {field("Other names", profile.otherNames)}
               {field("Email", user?.email)}
-              {field("Phone", profile.phone1)}
-              {field("Date of birth", profile.dateOfBirth)}
-              {field("Gender", profile.gender)}
+              {field("Phone", profile.phone1, true)}
+              {field("Date of birth", formatDob(profile.dateOfBirth), true)}
+              {field("Gender", capitalize(profile.gender), true)}
               {field("Residence", profile.residence)}
               {field("Region", profile.region)}
             </div>

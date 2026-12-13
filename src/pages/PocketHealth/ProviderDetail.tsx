@@ -1,41 +1,33 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import PageMeta from "../../components/common/PageMeta";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
 import Badge from "../../components/ui/badge/Badge";
-import Button from "../../components/ui/button/Button";
 import BookingModal from "../../components/PocketHealth/BookingModal";
+import ConsultationModal from "../../components/PocketHealth/ConsultationModal";
 import ReviewList from "../../components/PocketHealth/ReviewList";
 import { useModal } from "../../hooks/useModal";
 import { useAuthStore } from "../../store/authStore";
 import { useActiveProfile } from "../../hooks/useActiveProfile";
 import providersApi from "../../api/providersApi";
 import reviewsApi from "../../api/reviewsApi";
-import consultationsApi from "../../api/consultationsApi";
 import { categoryLabels, feeLabel } from "../../constants/providerCategories";
-import { ShootingStarIcon, VideoIcon, AudioIcon, ChatIcon } from "../../icons";
+import { ShootingStarIcon, VideoIcon, CalenderIcon } from "../../icons";
 import type { Provider, Review } from "../../types/pocketHealth";
 import type { ProviderRating } from "../../api/reviewsApi";
 
-const callTypes = [
-  { value: "video", label: "Video call", icon: VideoIcon },
-  { value: "audio", label: "Audio call", icon: AudioIcon },
-  { value: "chat", label: "Chat", icon: ChatIcon },
-];
-
 export default function ProviderDetail() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuthStore();
   const { activeProfile: profile } = useActiveProfile();
   const bookingModal = useModal();
+  const consultModal = useModal();
 
   const [provider, setProvider] = useState<Provider | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [rating, setRating] = useState<ProviderRating | null>(null);
   const [loading, setLoading] = useState(true);
-  const [startingCall, setStartingCall] = useState(false);
-  const [callError, setCallError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -49,28 +41,25 @@ export default function ProviderDetail() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  const startConsultation = async (callType: string) => {
-    if (!id || !profile) return;
-    setStartingCall(true);
-    setCallError(null);
-    try {
-      const consultation = await consultationsApi.create({
-        patientProfileId: profile.profileId,
-        providerId: id,
-        callType,
-      });
-      navigate(`/consultations?highlight=${consultation.consultationId}`);
-    } catch {
-      setCallError("Could not start a consultation right now.");
-    } finally {
-      setStartingCall(false);
-    }
-  };
+  // Arriving from Find Providers with a purpose (?intent=book|consult) opens that flow straight away.
+  const intent = searchParams.get("intent");
+  // Captured once so it survives the intent params being cleared from the URL.
+  const [initialVisit] = useState<"regular" | "review">(searchParams.get("visit") === "review" ? "review" : "regular");
+  useEffect(() => {
+    if (!provider || !intent) return;
+    if (intent === "book") bookingModal.openModal();
+    if (intent === "consult") consultModal.openModal();
+    searchParams.delete("intent");
+    searchParams.delete("visit");
+    setSearchParams(searchParams, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provider, intent]);
 
   if (loading) return <p className="text-sm text-gray-500 dark:text-gray-400">Loading provider...</p>;
   if (!provider) return <p className="text-sm text-error-500">Provider not found.</p>;
 
   const canBook = user?.userCategory === "patient" || user?.userCategory === "admin";
+  const fee = provider.rates != null ? `KES ${Number(provider.rates).toLocaleString()}` : null;
 
   return (
     <>
@@ -114,28 +103,34 @@ export default function ProviderDetail() {
 
         {canBook && (
           <div className="mt-6 border-t border-gray-100 pt-6 dark:border-gray-800">
-            <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={bookingModal.openModal} disabled={!provider.isAvailable}>
-                Book Appointment
-              </Button>
-              {callTypes.map(({ value, label, icon: Icon }) => (
-                <Button
-                  key={value}
-                  variant="outline"
-                  startIcon={<Icon className="size-4" />}
-                  onClick={() => startConsultation(value)}
-                  disabled={startingCall || !profile}
-                >
-                  {label}
-                </Button>
-              ))}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <ActionCard
+                onClick={bookingModal.openModal}
+                disabled={!provider.isAvailable}
+                gradient="from-brand-500 to-indigo-600"
+                glow="shadow-brand-500/30"
+                icon={<CalenderIcon className="size-6" />}
+                title="Book an appointment"
+                subtitle="Pick a date and time that suits you"
+                chips={["In-person regular · review", ...(fee ? [fee] : [])]}
+              />
+              <ActionCard
+                onClick={consultModal.openModal}
+                disabled={!provider.isAvailable}
+                gradient="from-emerald-500 to-teal-600"
+                glow="shadow-emerald-500/30"
+                icon={<VideoIcon className="size-6" />}
+                title="Consult online now"
+                subtitle="Video, audio or chat, no waiting for a slot"
+                chips={["Virtual regular · review", "Video · Audio · Chat"]}
+                live={provider.isAvailable}
+              />
             </div>
             {!provider.isAvailable && (
-              <p className="mt-2 text-sm text-gray-400 dark:text-gray-500">
-                This provider is not currently accepting appointments.
+              <p className="mt-3 text-sm text-gray-400 dark:text-gray-500">
+                This provider is not currently accepting appointments or consultations.
               </p>
             )}
-            {callError && <p className="mt-2 text-sm text-error-500">{callError}</p>}
           </div>
         )}
       </div>
@@ -145,13 +140,102 @@ export default function ProviderDetail() {
         <ReviewList reviews={reviews} />
       </div>
 
+      {/* Phones: keep both actions within thumb reach while scrolling reviews */}
+      {canBook && provider.isAvailable && (
+        <>
+          <div className="h-20 sm:hidden" aria-hidden />
+          <div className="fixed inset-x-0 bottom-0 z-40 flex gap-3 border-t border-gray-200 bg-white/95 p-3 backdrop-blur dark:border-gray-800 dark:bg-gray-900/95 sm:hidden">
+            <button
+              onClick={bookingModal.openModal}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-500 to-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-500/30 active:scale-[0.98]"
+            >
+              <CalenderIcon className="size-4" /> Book
+            </button>
+            <button
+              onClick={consultModal.openModal}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-500/30 active:scale-[0.98]"
+            >
+              <VideoIcon className="size-4" /> Consult now
+            </button>
+          </div>
+        </>
+      )}
+
       <BookingModal
+        initialVisitType={initialVisit}
         isOpen={bookingModal.isOpen}
         onClose={bookingModal.closeModal}
-        providerId={provider.providerId}
-        providerName={provider.providerName}
+        provider={provider}
+        patientProfileId={profile?.profileId ?? null}
+      />
+
+      <ConsultationModal
+        initialVisitType={initialVisit}
+        isOpen={consultModal.isOpen}
+        onClose={consultModal.closeModal}
+        provider={provider}
         patientProfileId={profile?.profileId ?? null}
       />
     </>
+  );
+}
+
+function ActionCard({
+  onClick,
+  disabled,
+  gradient,
+  glow,
+  icon,
+  title,
+  subtitle,
+  chips,
+  live,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  gradient: string;
+  glow: string;
+  icon: React.ReactNode;
+  title: string;
+  subtitle: string;
+  chips: string[];
+  live?: boolean;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className={`group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br ${gradient} p-5 text-left text-white shadow-lg ${glow} transition duration-200 hover:-translate-y-0.5 hover:shadow-xl focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/40 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:hover:translate-y-0`}
+    >
+      {/* decorative glow */}
+      <span className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/10 transition-transform duration-300 group-hover:scale-125" />
+      <span className="pointer-events-none absolute -bottom-10 right-10 h-20 w-20 rounded-full bg-white/5" />
+
+      <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/20 ring-1 ring-white/30 backdrop-blur-sm">
+        {icon}
+      </span>
+      <span className="relative min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-lg font-semibold leading-tight">
+          {title}
+          {live && (
+            <span className="relative flex h-2.5 w-2.5" title="Available now">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block text-sm text-white/85">{subtitle}</span>
+        <span className="mt-2 flex flex-wrap gap-1.5">
+          {chips.map((c) => (
+            <span key={c} className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">
+              {c}
+            </span>
+          ))}
+        </span>
+      </span>
+      <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-lg transition group-hover:translate-x-1 group-hover:bg-white group-hover:text-gray-800">
+        →
+      </span>
+    </button>
   );
 }

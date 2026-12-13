@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import PageMeta from "../../components/common/PageMeta";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
-import ProviderCard from "../../components/PocketHealth/ProviderCard";
+import ProviderCard, { type ProviderIntent } from "../../components/PocketHealth/ProviderCard";
 import ProviderCategorySidebar from "../../components/PocketHealth/ProviderCategorySidebar";
 import providersApi from "../../api/providersApi";
 import reviewsApi from "../../api/reviewsApi";
 import { PROVIDER_TYPE_GROUPS } from "../../constants/providerCategories";
+import { visitLabel } from "../../constants/visitTypes";
 import type { Provider } from "../../types/pocketHealth";
 
 const selectClasses =
@@ -21,7 +22,17 @@ export default function Providers() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const intentParam = searchParams.get("intent");
+  const intent: ProviderIntent | null = intentParam === "book" || intentParam === "consult" ? intentParam : null;
+  const visitParam = searchParams.get("visit");
+  const visit = visitParam === "review" ? "review" : visitParam === "regular" ? "regular" : null;
+  const visitName = visit ? visitLabel(intent === "consult" ? "virtual" : "in_person", visit).toLowerCase() : null;
+  const clearIntent = () => {
+    searchParams.delete("intent");
+    searchParams.delete("visit");
+    setSearchParams(searchParams, { replace: true });
+  };
   const initialCategory = searchParams.get("category") ?? "";
   const initialTab =
     PROVIDER_TYPE_GROUPS.find((g) => g.categories.includes(initialCategory))?.key ??
@@ -95,6 +106,42 @@ export default function Providers() {
     <>
       <PageMeta title="Find Providers | PocketHealth" description="Browse and book verified healthcare providers." />
       <PageBreadcrumb pageTitle="Find Providers" />
+
+      {intent && (
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 dark:border-brand-500/30 dark:bg-brand-500/10 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-xs font-semibold text-white">
+              1
+            </span>
+            <div>
+              <p className="font-semibold text-gray-800 dark:text-white/90">
+                {intent === "consult"
+                  ? `Choose a provider for your ${visitName ?? "virtual consultation"}`
+                  : `Choose a provider for your ${visitName ?? "appointment"}`}
+              </p>
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                {intent === "consult"
+                  ? "Next you'll pick video, audio or chat, review the fee and join."
+                  : "Next you'll pick a date and time, review and confirm."}
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Link
+              to="/consultations"
+              className="rounded-lg px-3 py-2 text-sm text-gray-500 hover:bg-white/60 hover:text-gray-700 dark:text-gray-400"
+            >
+              Back to consultations
+            </Link>
+            <button
+              onClick={clearIntent}
+              className="rounded-lg px-3 py-2 text-sm text-gray-500 hover:bg-white/60 hover:text-gray-700 dark:text-gray-400"
+            >
+              Just browsing
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mb-5 flex gap-6 border-b border-gray-200 dark:border-gray-800">
         {PROVIDER_TYPE_GROUPS.map((group) => {
@@ -171,7 +218,7 @@ export default function Providers() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {providers.map((provider) => (
-              <ProviderCard key={provider.providerId} provider={provider} rating={ratings[provider.providerId]} />
+              <ProviderCard key={provider.providerId} provider={provider} rating={ratings[provider.providerId]} intent={intent} visit={visit} />
             ))}
           </div>
         </div>

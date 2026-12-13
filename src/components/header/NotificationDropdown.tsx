@@ -5,12 +5,15 @@ import { Link } from "react-router";
 import { useAuthStore } from "../../store/authStore";
 import notificationsApi from "../../api/notificationsApi";
 import type { Notification } from "../../types/pocketHealth";
+import { useProfileCompletion } from "../../store/profileCompletionStore";
 
 export default function NotificationDropdown() {
   const { user } = useAuthStore();
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const { missing } = useProfileCompletion();
+  const profileIncomplete = missing.length > 0;
 
   const loadUnread = () => {
     if (!user?.userId) return;
@@ -44,7 +47,7 @@ export default function NotificationDropdown() {
       >
         <span
           className={`absolute right-0 top-0.5 z-10 h-2 w-2 rounded-full bg-orange-400 ${
-            unreadCount === 0 ? "hidden" : "flex"
+            unreadCount === 0 && !profileIncomplete ? "hidden" : "flex"
           }`}
         >
           <span className="absolute inline-flex w-full h-full bg-orange-400 rounded-full opacity-75 animate-ping"></span>
@@ -94,7 +97,21 @@ export default function NotificationDropdown() {
           </button>
         </div>
         <ul className="flex flex-col h-auto overflow-y-auto custom-scrollbar">
-          {notifications.length === 0 && (
+          {profileIncomplete && (
+            <li>
+              <Link
+                to="/profile"
+                onClick={closeDropdown}
+                className="flex flex-col gap-1 rounded-lg border-b border-gray-100 bg-warning-50 p-3 px-4.5 py-3 hover:bg-warning-100 dark:border-gray-800 dark:bg-warning-900/20 dark:hover:bg-warning-900/30"
+              >
+                <span className="font-medium text-gray-800 dark:text-white/90">Complete your profile</span>
+                <span className="text-theme-sm text-gray-500 dark:text-gray-400">
+                  Still missing: {missing.map((m) => m.label.split(" (")[0].toLowerCase()).join(", ")}.
+                </span>
+              </Link>
+            </li>
+          )}
+          {notifications.length === 0 && !profileIncomplete && (
             <li className="p-3 text-center text-sm text-gray-500 dark:text-gray-400">
               You're all caught up.
             </li>

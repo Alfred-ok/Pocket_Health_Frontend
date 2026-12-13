@@ -10,6 +10,8 @@ export function useMyProfile() {
 
   const [nextOfKin, setNextOfKin] = useState<NextOfKin[]>([]);
   const [nextOfKinError, setNextOfKinError] = useState<string | null>(null);
+  // Bumped by reload() so the next-of-kin list is re-fetched even when the primary profile is unchanged.
+  const [kinVersion, setKinVersion] = useState(0);
 
   const primary = profiles.find((p) => p.isPrimary) ?? profiles[0] ?? null;
   const dependants = profiles.filter((p) => p.profileId !== primary?.profileId);
@@ -17,6 +19,7 @@ export function useMyProfile() {
   const load = useCallback(async () => {
     if (!user?.userId) return;
     await fetchProfiles(user.userId, { force: true });
+    setKinVersion((v) => v + 1);
   }, [user?.userId, fetchProfiles]);
 
   useEffect(() => {
@@ -35,7 +38,7 @@ export function useMyProfile() {
         setNextOfKinError(null);
       })
       .catch(() => setNextOfKinError("Failed to load next of kin"));
-  }, [primary?.profileId]);
+  }, [primary?.profileId, kinVersion]);
 
   return {
     profile: primary,

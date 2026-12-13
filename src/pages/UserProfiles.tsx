@@ -1,12 +1,31 @@
 import PageBreadcrumb from "../components/common/PageBreadCrumb";
 import PageMeta from "../components/common/PageMeta";
+import { useAuthStore } from "../store/authStore";
 
-import UserMetaCard from "../components/UserProfile/UserMetaCard";
+import UserMetaCard, { SECTION_IDS } from "../components/UserProfile/UserMetaCard";
 import UserInfoCard from "../components/UserProfile/UserInfoCard";
+import ProviderInfoCard from "../components/UserProfile/ProviderInfoCard";
 import DependantsCard from "../components/UserProfile/DependantsCard";
 import NextOfKinCard from "../components/UserProfile/NextOfKinCard";
 
+// Leaves room under the sticky header when the completion checklist scrolls to a section.
+const anchor = "scroll-mt-24";
+
 export default function UserProfiles() {
+  const { user } = useAuthStore();
+  const isProvider = user?.userCategory === "provider";
+
+  const personal = (
+    <section id={SECTION_IDS.personal} className={anchor}>
+      <UserInfoCard />
+    </section>
+  );
+  const provider = (
+    <section id={SECTION_IDS.provider} className={anchor}>
+      <ProviderInfoCard />
+    </section>
+  );
+
   return (
     <>
       <PageMeta
@@ -16,19 +35,29 @@ export default function UserProfiles() {
 
       <PageBreadcrumb pageTitle="Profile" />
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
-        <h3 className="mb-5 text-lg font-semibold text-gray-800 dark:text-white/90 lg:mb-7">
-          Profile
-        </h3>
+      <div className="space-y-6">
+        <UserMetaCard />
 
-        <div className="space-y-6">
-          <UserMetaCard />
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+          {/* Main details: providers see their practice first */}
+          <div className="space-y-6 xl:col-span-2">
+            {isProvider ? (
+              <>
+                {provider}
+                {personal}
+              </>
+            ) : (
+              personal
+            )}
+          </div>
 
-          <UserInfoCard />
-
-          <DependantsCard />
-
-          <NextOfKinCard />
+          {/* People */}
+          <div className="space-y-6">
+            <section id={SECTION_IDS.nextOfKin} className={anchor}>
+              <NextOfKinCard />
+            </section>
+            <DependantsCard />
+          </div>
         </div>
       </div>
     </>

@@ -17,7 +17,13 @@ const appointmentsApi = {
     return res.data.data;
   },
 
-  book: async (body: { patientProfileId: string; providerId: string; scheduledAt: string; durationSlot?: number }) => {
+  book: async (body: {
+    patientProfileId: string;
+    providerId: string;
+    scheduledAt: string;
+    durationSlot?: number;
+    visitType?: "regular" | "review";
+  }) => {
     const res = await api.post<ApiResponse<Appointment>>("/appointments", body);
     return res.data.data;
   },

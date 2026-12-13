@@ -22,7 +22,7 @@ const consultationsApi = {
     return res.data.data;
   },
 
-  create: async (body: { patientProfileId: string; providerId: string; callType: string }) => {
+  create: async (body: { patientProfileId: string; providerId: string; callType: string; visitType?: "regular" | "review" }) => {
     const res = await api.post<ApiResponse<Consultation>>("/consultations", body);
     return res.data.data;
   },

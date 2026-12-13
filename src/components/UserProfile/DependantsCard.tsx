@@ -50,7 +50,7 @@ export default function DependantsCard() {
   };
 
   return (
-    <div className="p-5 border border-gray-200 rounded-2xl dark:border-gray-800 lg:p-6">
+    <div className="p-5 bg-white border border-gray-200 rounded-2xl dark:border-gray-800 dark:bg-white/[0.03] lg:p-6">
       <div className="flex items-start justify-between gap-4">
         <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90">Dependants</h4>
         {profile && (
