@@ -13,6 +13,7 @@ const AppHeader: React.FC = () => {
   const [isApplicationMenuOpen, setApplicationMenuOpen] = useState(false);
   const { isMobileOpen, toggleSidebar, toggleMobileSidebar } = useSidebar();
   const { user } = useAuthStore();
+  const isPatient = user?.userCategory === "patient";
   const { activeProfile } = useActiveProfile();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -85,6 +86,16 @@ const AppHeader: React.FC = () => {
             <span className="text-base font-semibold text-white">Pocket Health</span>
           </Link>
 
+          {isPatient && (
+            <Link
+              to="/emergency"
+              aria-label="Emergency SOS"
+              className="ml-auto inline-flex lg:hidden h-10 items-center justify-center rounded-lg bg-error-600 px-4 text-sm font-bold text-white transition hover:bg-error-700"
+            >
+              SOS
+            </Link>
+          )}
+
           {/* Mobile menu dots */}
           <button
             onClick={toggleApplicationMenu}
@@ -147,6 +158,15 @@ const AppHeader: React.FC = () => {
           } items-center justify-between w-full gap-4 px-5 py-4 lg:flex shadow-theme-md lg:justify-end lg:px-0 lg:shadow-none`}
         >
           <div className="flex items-center gap-2 2xsm:gap-3">
+            {isPatient && (
+              <Link
+              to="/emergency"
+              aria-label="Emergency SOS"
+              className="hidden lg:inline-flex h-10 items-center justify-center rounded-lg bg-error-600 px-4 text-sm font-bold text-white transition hover:bg-error-700"
+            >
+              SOS
+            </Link>
+            )}
             <ThemeToggleButton />
             <NotificationDropdown />
           </div>

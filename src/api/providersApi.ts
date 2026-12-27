@@ -16,7 +16,7 @@ export interface ProviderCreateBody {
   specialty?: string;
   location?: string;
   region?: string;
-  rates?: number;
+  country?: string;
   isAvailable?: boolean;
 }
 

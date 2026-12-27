@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import Badge from "../../ui/badge/Badge";
 import providersApi from "../../../api/providersApi";
+import { priceLabel } from "../../../utils/rates";
 import type { Provider } from "../../../types/pocketHealth";
 
 const MAX_COMPARE = 3;
 
 function premium(provider: Provider) {
-  return provider.rates != null ? `From KSh ${provider.rates.toLocaleString()}` : "On request";
+  return priceLabel(provider) ?? "On request";
 }
 
 /** Health Insurance > Shop & Compare: insurers registered on PocketHealth, with a side-by-side comparison. */

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useModal } from "../../hooks/useModal";
 import { useAuthStore } from "../../store/authStore";
 import { Modal } from "../ui/modal";
@@ -14,6 +15,7 @@ import ProviderDetailsFields, {
   toProviderUpdateBody,
 } from "../auth/ProviderDetailsFields";
 import type { Provider } from "../../types/pocketHealth";
+import { RATES_PATH, discountLabel, priceLabel } from "../../utils/rates";
 import { refreshProfileCompletion } from "../../store/profileCompletionStore";
 
 /** Practitioner / facility details for provider accounts, viewable and editable from the Profile page. */
@@ -125,7 +127,16 @@ export default function ProviderInfoCard() {
               {field(kind === "facility" ? "Services / specialty" : "Specialty", provider.specialty, true)}
               {field("Location", provider.location, true)}
               {field("Region / county", provider.region, true)}
-              {field("Rate (KES)", provider.rates != null ? `KES ${Number(provider.rates).toLocaleString()}` : null, true)}
+              {field("Country", provider.country, true)}
+              <div>
+                <p className="mb-1.5 text-xs leading-normal text-gray-500 dark:text-gray-400">Rates</p>
+                <p className="text-sm font-medium text-gray-800 dark:text-white/90">
+                  {[priceLabel(provider), discountLabel(provider)].filter(Boolean).join(" · ")}{" "}
+                  <Link to={RATES_PATH} className="text-brand-500 hover:underline">
+                    {priceLabel(provider) ? "Manage" : "+ Add rates"}
+                  </Link>
+                </p>
+              </div>
               {field("Verification", provider.isVerified ? "Verified" : "Pending verification")}
             </div>
           )}

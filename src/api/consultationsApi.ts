@@ -41,7 +41,7 @@ const consultationsApi = {
 
   update: async (
     id: string,
-    body: { status?: string; startedAt?: string; endedAt?: string; amountCharged?: number }
+    body: { status?: string; startedAt?: string; endedAt?: string }
   ) => {
     const res = await api.patch<ApiResponse<Consultation>>(`/consultations/${id}`, body);
     return res.data.data;

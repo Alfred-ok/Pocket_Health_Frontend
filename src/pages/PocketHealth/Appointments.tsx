@@ -11,8 +11,10 @@ import { useAuthStore } from "../../store/authStore";
 import { useActiveProfile } from "../../hooks/useActiveProfile";
 import { useMyProvider } from "../../hooks/useMyProvider";
 import appointmentsApi from "../../api/appointmentsApi";
-import type { Appointment } from "../../types/pocketHealth";
+import type { Appointment, Provider } from "../../types/pocketHealth";
 import { visitLabel } from "../../constants/visitTypes";
+import FrequentProviders from "../../components/PocketHealth/FrequentProviders";
+import { fromAppointment } from "../../utils/visits";
 import ProviderQuickMenu from "../../components/PocketHealth/ProviderQuickMenu";
 
 type StatusFilter = "all" | "pending" | "completed" | "cancelled";
@@ -70,13 +72,19 @@ export default function Appointments() {
     [appointments, statusFilter]
   );
 
+  const visits = useMemo(() => appointments.map(fromAppointment), [appointments]);
+
   const events: EventInput[] = useMemo(
     () =>
       filtered.map((a) => ({
         id: a.appointmentId,
         title: `${role === "provider" ? patientName(a) : a.provider.providerName}${a.visitType === "review" ? " (review)" : ""}`,
         start: a.scheduledAt,
-        extendedProps: { calendar: statusToCalendarClass[a.status] ?? "primary" },
+        extendedProps: {
+          calendar: statusToCalendarClass[a.status] ?? "primary",
+          // Patients and admins get the provider's quick menu on the event.
+          provider: role === "provider" ? null : a.provider,
+        },
       })),
     [filtered, role]
   );
@@ -105,6 +113,8 @@ export default function Appointments() {
     <>
       <PageMeta title="Appointments | PocketHealth" description="Book and manage appointments" />
       <PageBreadcrumb pageTitle="Appointments" />
+
+      {role === "patient" && !loading && <FrequentProviders visits={visits} />}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
@@ -162,7 +172,7 @@ export default function Appointments() {
                     {role === "provider" ? (
                       patientName(a)
                     ) : (
-                      <ProviderQuickMenu provider={a.provider} className="font-medium text-gray-800 dark:text-white/90" />
+                      <ProviderQuickMenu provider={a.provider} className="font-medium text-brand-600 dark:text-brand-400" />
                     )}
                   </td>
                   <td className="px-5 py-3">
@@ -203,6 +213,11 @@ export default function Appointments() {
                           Cancel
                         </button>
                       )}
+                      {role === "patient" && a.status !== "pending" && (
+                        <ProviderQuickMenu provider={a.provider} variant="button">
+                          Book or consult again
+                        </ProviderQuickMenu>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -230,11 +245,14 @@ export default function Appointments() {
 
 function renderEventContent(eventInfo: EventContentArg) {
   const colorClass = `fc-bg-${eventInfo.event.extendedProps.calendar}`;
+  const provider = eventInfo.event.extendedProps.provider as Provider | null;
   return (
     <div className={`event-fc-color flex fc-event-main ${colorClass} p-1 rounded-sm`}>
       <div className="fc-daygrid-event-dot"></div>
       <div className="fc-event-time">{eventInfo.timeText}</div>
-      <div className="fc-event-title">{eventInfo.event.title}</div>
+      <div className="fc-event-title">
+        {provider ? <ProviderQuickMenu provider={provider}>{eventInfo.event.title}</ProviderQuickMenu> : eventInfo.event.title}
+      </div>
     </div>
   );
 }

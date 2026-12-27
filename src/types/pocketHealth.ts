@@ -19,9 +19,28 @@ export interface Provider {
   specialty: string | null;
   location: string | null;
   region: string | null;
+  country?: string | null;
   isVerified: boolean;
   isAvailable: boolean;
+  /** Lowest of the four rates; see utils/rates for what a visit costs. */
   rates: number | null;
+  rateInPersonRegular?: number | null;
+  rateInPersonReview?: number | null;
+  rateVirtualRegular?: number | null;
+  rateVirtualReview?: number | null;
+  /** Percentage (0-100) taken off every rate. */
+  discountPercent?: number | null;
+}
+
+/** Bank details for paying a provider; only the provider's own account and admins can read them. */
+export interface ProviderPayee {
+  payeeId: string;
+  payeeName: string;
+  kraPin: string | null;
+  bankName: string;
+  bankBranch: string | null;
+  /** e.g. "••••6789"; the full number is never returned. */
+  accountNumberMasked: string;
 }
 
 export interface NextOfKin {
@@ -59,6 +78,7 @@ export interface Profile {
   phone1: string | null;
   residence: string | null;
   region: string | null;
+  country?: string | null;
   relation: string | null;
   isPrimary: boolean;
 }
@@ -73,6 +93,8 @@ export interface Appointment {
   attended: boolean;
   /** "regular" or "review"; older rows default to "regular". */
   visitType?: "regular" | "review" | string;
+  /** Fee after discount, fixed when booked; missing on older rows. */
+  agreedFee?: number | null;
 }
 
 export interface Consultation {
@@ -86,6 +108,8 @@ export interface Consultation {
   status: "scheduled" | "completed" | "cancelled" | string;
   /** "regular" or "review"; older rows default to "regular". */
   visitType?: "regular" | "review" | string;
+  /** Fee after discount, fixed when booked; missing on older rows. */
+  agreedFee?: number | null;
 }
 
 export interface ConsultationRoomAccess {
@@ -203,6 +227,8 @@ export interface EmergencyAlert {
   status: "active" | "resolved" | string;
   notes: string | null;
   location: string | null;
+  /** The full SOS text as sent; missing on older alerts. */
+  message?: string | null;
   recordingDocument?: Document | null;
   createdAt: string;
   resolvedAt: string | null;

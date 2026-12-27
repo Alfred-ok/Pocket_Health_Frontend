@@ -6,6 +6,7 @@ export interface EmergencyAlertBody {
   alertType?: string;
   notes?: string;
   location?: string;
+  message?: string;
   recordingDocumentId?: string;
   status?: string;
 }

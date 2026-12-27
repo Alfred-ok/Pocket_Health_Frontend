@@ -12,7 +12,10 @@ import { useActiveProfile } from "../../hooks/useActiveProfile";
 import providersApi from "../../api/providersApi";
 import reviewsApi from "../../api/reviewsApi";
 import { categoryLabels, feeLabel } from "../../constants/providerCategories";
+import { VISIT_TYPES, type VisitMode } from "../../constants/visitTypes";
+import { discountLabel, feeFor, priceLabel } from "../../utils/rates";
 import { ShootingStarIcon, VideoIcon, CalenderIcon } from "../../icons";
+import { placeOf } from "../../constants/countries";
 import type { Provider, Review } from "../../types/pocketHealth";
 import type { ProviderRating } from "../../api/reviewsApi";
 
@@ -59,7 +62,14 @@ export default function ProviderDetail() {
   if (!provider) return <p className="text-sm text-error-500">Provider not found.</p>;
 
   const canBook = user?.userCategory === "patient" || user?.userCategory === "admin";
-  const fee = provider.rates != null ? `KES ${Number(provider.rates).toLocaleString()}` : null;
+  const price = priceLabel(provider);
+  const discount = discountLabel(provider);
+  /** e.g. "Regular · KES 900"; just "Regular" when the rate is on request. */
+  const feeChips = (mode: VisitMode) =>
+    VISIT_TYPES.map((t) => {
+      const fee = feeFor(provider, mode, t.value);
+      return fee != null ? `${t.label} · KES ${fee.toLocaleString()}` : t.label;
+    });
 
   return (
     <>
@@ -81,7 +91,7 @@ export default function ProviderDetail() {
               {provider.specialty ?? (provider.category ? categoryLabels[provider.category] ?? provider.category : null)}
             </p>
             <p className="mt-1 text-sm text-gray-400 dark:text-gray-500">
-              {[provider.location, provider.region].filter(Boolean).join(", ")}
+              {placeOf(provider)}
             </p>
             <div className="mt-2 flex items-center gap-1 text-sm text-gray-700 dark:text-gray-300">
               <ShootingStarIcon className="size-4 text-warning-500" />
@@ -91,12 +101,13 @@ export default function ProviderDetail() {
             </div>
           </div>
 
-          {provider.rates != null && (
+          {price && (
             <div className="text-right">
               <p className="text-xs text-gray-400 dark:text-gray-500">{feeLabel(provider.category)}</p>
               <p className="text-lg font-semibold text-gray-800 dark:text-white/90">
-                KES {Number(provider.rates).toLocaleString()}
+                {price}
               </p>
+              {discount && <p className="text-sm font-medium text-success-600">{discount}</p>}
             </div>
           )}
         </div>
@@ -112,7 +123,7 @@ export default function ProviderDetail() {
                 icon={<CalenderIcon className="size-6" />}
                 title="Book an appointment"
                 subtitle="Pick a date and time that suits you"
-                chips={["In-person regular · review", ...(fee ? [fee] : [])]}
+                chips={["In-person", ...feeChips("in_person")]}
               />
               <ActionCard
                 onClick={consultModal.openModal}
@@ -122,7 +133,7 @@ export default function ProviderDetail() {
                 icon={<VideoIcon className="size-6" />}
                 title="Consult online now"
                 subtitle="Video, audio or chat, no waiting for a slot"
-                chips={["Virtual regular · review", "Video · Audio · Chat"]}
+                chips={["Virtual", ...feeChips("virtual")]}
                 live={provider.isAvailable}
               />
             </div>

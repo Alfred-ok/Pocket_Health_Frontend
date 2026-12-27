@@ -1,15 +1,14 @@
 import { useEffect, useState } from "react";
-import PageMeta from "../../components/common/PageMeta";
-import PageBreadcrumb from "../../components/common/PageBreadCrumb";
-import Button from "../../components/ui/button/Button";
-import { Modal } from "../../components/ui/modal";
-import { useModal } from "../../hooks/useModal";
-import { useActiveProfile } from "../../hooks/useActiveProfile";
-import Label from "../../components/form/Label";
-import Input from "../../components/form/input/InputField";
-import TextArea from "../../components/form/input/TextArea";
-import healthInfoApi, { HealthInfoBody } from "../../api/healthInfoApi";
-import type { HealthInfo } from "../../types/pocketHealth";
+import Button from "../../ui/button/Button";
+import { Modal } from "../../ui/modal";
+import { useModal } from "../../../hooks/useModal";
+import { useActiveProfile } from "../../../hooks/useActiveProfile";
+import Label from "../../form/Label";
+import Input from "../../form/input/InputField";
+import TextArea from "../../form/input/TextArea";
+import healthInfoApi, { HealthInfoBody } from "../../../api/healthInfoApi";
+import { refreshProfileCompletion } from "../../../store/profileCompletionStore";
+import type { HealthInfo } from "../../../types/pocketHealth";
 
 const emptyForm: HealthInfoBody = {
   bloodGroup: "",
@@ -34,7 +33,7 @@ function toFormState(info: HealthInfo | null): HealthInfoBody {
   };
 }
 
-export default function HealthInfoPage() {
+export default function HealthInfoSection() {
   const { activeProfile: profile, loading: profileLoading } = useActiveProfile();
   const { isOpen, openModal, closeModal } = useModal();
 
@@ -76,6 +75,7 @@ export default function HealthInfoPage() {
         await healthInfoApi.create({ ...form, profileId: profile.profileId });
       }
       load();
+      refreshProfileCompletion();
       closeModal();
     } catch {
       setError("Failed to save health info.");
@@ -93,9 +93,6 @@ export default function HealthInfoPage() {
 
   return (
     <>
-      <PageMeta title="Health Info | PocketHealth" description="Blood group, allergies, chronic conditions and medications." />
-      <PageBreadcrumb pageTitle="Health Info" />
-
       {(profileLoading || loading) && (
         <p className="text-sm text-gray-500 dark:text-gray-400">Loading health information...</p>
       )}
@@ -142,12 +139,13 @@ export default function HealthInfoPage() {
           {info ? "Edit health information" : "Add health information"}
         </h4>
         <p className="mb-5 text-sm text-gray-500 dark:text-gray-400">
-          This is shared with providers you consult to give them fuller context.
+          This is shared with providers you consult to give them fuller context. Please fill in the fields marked *; write
+          "None" if one doesn't apply, or "Unknown" if you're not sure.
         </p>
 
         <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
           <div>
-            <Label>Blood group</Label>
+            <Label>Blood group *</Label>
             <Input
               placeholder="e.g. O+"
               value={form.bloodGroup}
@@ -155,11 +153,11 @@ export default function HealthInfoPage() {
             />
           </div>
           <div>
-            <Label>Allergies</Label>
+            <Label>Allergies *</Label>
             <TextArea value={form.allergies} onChange={(v) => setForm({ ...form, allergies: v })} rows={2} />
           </div>
           <div>
-            <Label>Chronic conditions</Label>
+            <Label>Chronic conditions *</Label>
             <TextArea
               value={form.chronicConditions}
               onChange={(v) => setForm({ ...form, chronicConditions: v })}
@@ -175,7 +173,7 @@ export default function HealthInfoPage() {
             />
           </div>
           <div>
-            <Label>Long-term medications</Label>
+            <Label>Long-term medications *</Label>
             <TextArea
               value={form.longTermMeds}
               onChange={(v) => setForm({ ...form, longTermMeds: v })}

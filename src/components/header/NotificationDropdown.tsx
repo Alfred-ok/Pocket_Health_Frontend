@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { useAuthStore } from "../../store/authStore";
 import notificationsApi from "../../api/notificationsApi";
 import type { Notification } from "../../types/pocketHealth";
+import HealthInfoReminder from "../PocketHealth/profileinfo/HealthInfoReminder";
 import { useProfileCompletion } from "../../store/profileCompletionStore";
 
 export default function NotificationDropdown() {
@@ -13,7 +14,9 @@ export default function NotificationDropdown() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const { missing } = useProfileCompletion();
-  const profileIncomplete = missing.length > 0;
+  // Health info gets its own reminder, which opens the Health Info tab.
+  const profileMissing = missing.filter((m) => m.key !== "healthInfo");
+  const profileIncomplete = profileMissing.length > 0;
 
   const loadUnread = () => {
     if (!user?.userId) return;
@@ -47,7 +50,7 @@ export default function NotificationDropdown() {
       >
         <span
           className={`absolute right-0 top-0.5 z-10 h-2 w-2 rounded-full bg-orange-400 ${
-            unreadCount === 0 && !profileIncomplete ? "hidden" : "flex"
+            unreadCount === 0 && missing.length === 0 ? "hidden" : "flex"
           }`}
         >
           <span className="absolute inline-flex w-full h-full bg-orange-400 rounded-full opacity-75 animate-ping"></span>
@@ -106,12 +109,17 @@ export default function NotificationDropdown() {
               >
                 <span className="font-medium text-gray-800 dark:text-white/90">Complete your profile</span>
                 <span className="text-theme-sm text-gray-500 dark:text-gray-400">
-                  Still missing: {missing.map((m) => m.label.split(" (")[0].toLowerCase()).join(", ")}.
+                  Still missing: {profileMissing.map((m) => m.label.split(" (")[0].toLowerCase()).join(", ")}.
                 </span>
               </Link>
             </li>
           )}
-          {notifications.length === 0 && !profileIncomplete && (
+          {missing.length > profileMissing.length && (
+            <li className="mt-1">
+              <HealthInfoReminder onOpen={closeDropdown} />
+            </li>
+          )}
+          {notifications.length === 0 && missing.length === 0 && (
             <li className="p-3 text-center text-sm text-gray-500 dark:text-gray-400">
               You're all caught up.
             </li>

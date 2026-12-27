@@ -11,11 +11,11 @@ import { useMyProvider } from "../../hooks/useMyProvider";
 import consultationsApi from "../../api/consultationsApi";
 import appointmentsApi from "../../api/appointmentsApi";
 import { VideoIcon, AudioIcon, ChatIcon, CalenderIcon } from "../../icons";
-import type { Appointment, Consultation, Provider } from "../../types/pocketHealth";
+import type { Appointment, Consultation } from "../../types/pocketHealth";
 import { visitLabel, type VisitType } from "../../constants/visitTypes";
 import { mergeVisits, personName, type Phase, type VisitEntry as Entry } from "../../utils/visits";
-import ProviderQuickMenu, { providerFlowLink } from "../../components/PocketHealth/ProviderQuickMenu";
-import { providerInitials, providerSpecialty } from "../../components/PocketHealth/flow/FlowParts";
+import FrequentProviders from "../../components/PocketHealth/FrequentProviders";
+import ProviderQuickMenu from "../../components/PocketHealth/ProviderQuickMenu";
 
 /**
  * Consultations lists every encounter with a provider:
@@ -190,26 +190,11 @@ export default function Consultations() {
         consultationsApi.update(e.consultation!.consultationId, {
           status: "completed",
           endedAt: new Date().toISOString(),
-          amountCharged: e.provider.rates ?? undefined,
         }),
       "Couldn't end the consultation."
     );
 
   const canStartNew = role === "patient" || role === "admin";
-
-  // Providers this patient sees most (non-cancelled visits), most frequent then most recent.
-  const frequentProviders = useMemo(() => {
-    if (role !== "patient") return [];
-    const map = new Map<string, { provider: Provider; count: number; last: number }>();
-    for (const e of entries) {
-      if (e.phase === "cancelled") continue;
-      const cur = map.get(e.provider.providerId) ?? { provider: e.provider, count: 0, last: 0 };
-      cur.count += 1;
-      cur.last = Math.max(cur.last, e.when?.getTime() ?? 0);
-      map.set(e.provider.providerId, cur);
-    }
-    return [...map.values()].sort((a, b) => b.count - a.count || b.last - a.last).slice(0, 6);
-  }, [entries, role]);
 
   // ── render ─────────────────────────────────────────────────────────────────
   const pill = (active: boolean) =>
@@ -227,54 +212,7 @@ export default function Consultations() {
       <PageMeta title="Consultations | PocketHealth" description="Booked appointments and virtual consultations" />
       <PageBreadcrumb pageTitle="Consultations" />
 
-      {/* Frequent providers: one tap to see them again */}
-      {!loading && frequentProviders.length > 0 && (
-        <section className="mb-6">
-          <h3 className="mb-3 text-sm font-semibold text-gray-700 dark:text-gray-300">Your providers</h3>
-          <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-2">
-            {frequentProviders.map(({ provider: p, count, last }) => (
-              <div
-                key={p.providerId}
-                className="flex w-64 shrink-0 flex-col rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-500 text-sm font-semibold text-white">
-                    {providerInitials(p.providerName)}
-                  </span>
-                  <div className="min-w-0">
-                    <ProviderQuickMenu provider={p} className="max-w-full truncate text-sm font-semibold text-gray-800 dark:text-white/90" />
-                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">{providerSpecialty(p)}</p>
-                  </div>
-                </div>
-                <p className="mt-2 text-xs text-gray-400">
-                  {count} visit{count === 1 ? "" : "s"}
-                  {last ? ` · last ${new Date(last).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
-                </p>
-                <div className="mt-3 grid grid-cols-2 gap-2">
-                  <Link
-                    to={providerFlowLink(p.providerId, "book", "regular")}
-                    aria-disabled={!p.isAvailable}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold text-white ${
-                      p.isAvailable ? "bg-gradient-to-r from-brand-500 to-indigo-600 hover:opacity-90" : "pointer-events-none bg-gray-300 dark:bg-gray-700"
-                    }`}
-                  >
-                    <CalenderIcon className="size-3.5" /> Book
-                  </Link>
-                  <Link
-                    to={providerFlowLink(p.providerId, "consult", "regular")}
-                    aria-disabled={!p.isAvailable}
-                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold text-white ${
-                      p.isAvailable ? "bg-gradient-to-r from-emerald-500 to-teal-600 hover:opacity-90" : "pointer-events-none bg-gray-300 dark:bg-gray-700"
-                    }`}
-                  >
-                    <VideoIcon className="size-3.5" /> Consult
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {role === "patient" && !loading && <FrequentProviders visits={entries} />}
 
       {/* Kind tabs */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -436,7 +374,7 @@ export default function Consultations() {
                       {role === "provider" ? (
                         <p className="truncate font-medium text-gray-800 dark:text-white/90">{personName(e.patient)}</p>
                       ) : (
-                        <ProviderQuickMenu provider={e.provider} className="font-medium text-gray-800 dark:text-white/90" />
+                        <ProviderQuickMenu provider={e.provider} className="font-medium text-brand-600 dark:text-brand-400" />
                       )}
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
@@ -505,14 +443,6 @@ export default function Consultations() {
                     </button>
                   )}
 
-                  {role === "patient" && e.phase === "completed" && (
-                    <Link
-                      to={`/providers/${e.provider.providerId}?intent=${isVirtual ? "consult" : "book"}&visit=review`}
-                      className={`${link} font-medium text-brand-600 dark:text-brand-400`}
-                    >
-                      Book review
-                    </Link>
-                  )}
                   {role === "patient" && e.phase === "completed" && !reviewedKeys.has(e.key) && (
                     <button
                       onClick={() => {
@@ -523,6 +453,11 @@ export default function Consultations() {
                     >
                       Rate provider
                     </button>
+                  )}
+                  {role === "patient" && !upcoming && (
+                    <ProviderQuickMenu provider={e.provider} variant="button">
+                      Book or consult again
+                    </ProviderQuickMenu>
                   )}
                 </div>
               </div>

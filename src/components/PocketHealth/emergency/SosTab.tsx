@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import Badge from "../../ui/badge/Badge";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Button from "../../ui/button/Button";
+import { Modal } from "../../ui/modal";
 import TextArea from "../../form/input/TextArea";
+import AlertHistory from "./AlertHistory";
+import CallEmergencyButton from "./CallEmergencyButton";
+import ReadinessCard from "./ReadinessCard";
+import SafeModal from "./SafeModal";
+import SosSheet, { type SosPerson, type SosStage } from "./SosSheet";
+import { KIND_LABELS } from "../../../config/emergencyTabs";
 import { useActiveProfile } from "../../../hooks/useActiveProfile";
 import { useAudioRecorder } from "../../../hooks/useAudioRecorder";
 import { usePermissionStatus } from "../../../hooks/usePermissionStatus";
@@ -9,11 +15,12 @@ import emergencyAlertsApi from "../../../api/emergencyAlertsApi";
 import emergencyContactsApi from "../../../api/emergencyContactsApi";
 import nextOfKinApi from "../../../api/nextOfKinApi";
 import documentsApi from "../../../api/documentsApi";
-import healthInfoApi from "../../../api/healthInfoApi";
+import healthInfoApi, { isHealthInfoMissingError } from "../../../api/healthInfoApi";
 import insuranceApi from "../../../api/insuranceApi";
 import { buildEmergencyMessage, type EmergencyAlertKind } from "../../../utils/emergencyMessage";
-import { getPrimaryContact } from "../../../utils/emergencyContacts";
+import { getEmailTargets, sortByPriority } from "../../../utils/emergencyContacts";
 import { isEmailJsConfigured, sendEmergencyEmails } from "../../../utils/emailjs";
+import { samePhone } from "../../../utils/phone";
 import {
   describeFixAge,
   getCurrentLocation,
@@ -21,14 +28,13 @@ import {
   watchLocation,
   type LocationFix,
 } from "../../../utils/geolocation";
-import type { EmergencyAlert, HealthInfo, Insurance } from "../../../types/pocketHealth";
+import type { EmergencyAlert, EmergencyContact, HealthInfo, Insurance, NextOfKin, Profile } from "../../../types/pocketHealth";
 
-type AlertKind = EmergencyAlertKind;
-
+const COUNTDOWN_SECONDS = 5;
 /** A background reading younger than this is sent as-is instead of waiting for a new one. */
 const FRESH_FIX_MS = 2 * 60_000;
-/** Longest an alert waits for a new reading before falling back to the last known one. */
-const MAX_LOCATION_WAIT_MS = 10_000;
+/** Longest a send is held up for a location, and for contacts that hadn't loaded yet. */
+const MAX_WAIT_MS = 5_000;
 
 interface ResolvedLocation {
   coords: string;
@@ -36,21 +42,28 @@ interface ResolvedLocation {
   note?: string;
 }
 
-/**
- * How the SOS message reached contacts: "emailed" = EmailJS delivered to every contact with an
- * email, "partial" = some EmailJS sends failed, "mail_app" = fell back to opening the mail app,
- * "none" = nobody on file has an email.
- */
-type Delivery =
-  | { status: "emailed" }
-  | { status: "partial"; failed: string[] }
-  | { status: "mail_app" }
-  | { status: "none" };
+interface SosData {
+  contacts: EmergencyContact[];
+  contactsFailed: boolean;
+  kin: NextOfKin[];
+  healthInfo: HealthInfo | null;
+  healthInfoFailed: boolean;
+  policies: Insurance[];
+}
 
-const kindLabels: Record<AlertKind, string> = {
-  health: "Health Emergency",
-  life_in_danger: "Life in Danger Emergency",
+const EMPTY_DATA: SosData = {
+  contacts: [],
+  contactsFailed: false,
+  kin: [],
+  healthInfo: null,
+  healthInfoFailed: false,
+  policies: [],
 };
+
+const fullNameOf = (p: Profile) => [p.otherNames, p.surname].filter(Boolean).join(" ");
+
+const within = <T,>(promise: Promise<T>, fallback: T): Promise<T> =>
+  Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), MAX_WAIT_MS))]);
 
 function fileToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -61,55 +74,80 @@ function fileToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** Everything the message needs, each part on its own so one failure doesn't lose the rest. */
+async function fetchSosData(profileId: string): Promise<SosData> {
+  const [contacts, kin, health, policies] = await Promise.allSettled([
+    emergencyContactsApi.getByProfile(profileId),
+    nextOfKinApi.getByProfile(profileId),
+    healthInfoApi.getByProfile(profileId),
+    insuranceApi.getByProfile(profileId),
+  ]);
+  return {
+    contacts: contacts.status === "fulfilled" ? sortByPriority(contacts.value) : [],
+    contactsFailed: contacts.status === "rejected",
+    kin: kin.status === "fulfilled" ? kin.value : [],
+    healthInfo: health.status === "fulfilled" ? health.value : null,
+    healthInfoFailed: health.status === "rejected" && !isHealthInfoMissingError(health.reason),
+    policies: policies.status === "fulfilled" ? policies.value : [],
+  };
+}
+
 export default function SosTab() {
-  const { activeProfile: profile } = useActiveProfile();
+  const { activeProfile: profile, profiles, loading: profileLoading } = useActiveProfile();
   const recorder = useAudioRecorder();
   const microphoneStatus = usePermissionStatus("microphone");
   const locationStatus = usePermissionStatus("geolocation");
   const liveFix = useRef<LocationFix | null>(null);
+  const locationRequest = useRef<Promise<ResolvedLocation> | null>(null);
+  const dataRequest = useRef<Promise<SosData> | null>(null);
 
-  const [openKind, setOpenKind] = useState<AlertKind | null>(null);
-  const [notes, setNotes] = useState("");
-  const [location, setLocation] = useState("");
-  const [locationNote, setLocationNote] = useState<string | undefined>(undefined);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [confirmedContacts, setConfirmedContacts] = useState<{ name: string; email: string | null }[] | null>(null);
-  const [delivery, setDelivery] = useState<Delivery | null>(null);
-  const [healthInfo, setHealthInfo] = useState<HealthInfo | null>(null);
-  const [insurancePolicies, setInsurancePolicies] = useState<Insurance[]>([]);
+  const profileId = profile?.profileId;
+  const holder = profiles.find((p) => p.isPrimary) ?? null;
+  const isDependant = Boolean(profile && holder && profile.profileId !== holder.profileId);
 
+  const [data, setData] = useState<SosData | null>(null);
   const [history, setHistory] = useState<EmergencyAlert[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyFailed, setHistoryFailed] = useState(false);
 
-  useEffect(() => {
-    if (!profile) {
-      setHealthInfo(null);
-      setInsurancePolicies([]);
-      return;
-    }
-    healthInfoApi.getByProfile(profile.profileId).then(setHealthInfo).catch(() => setHealthInfo(null));
-    insuranceApi.getByProfile(profile.profileId).then(setInsurancePolicies).catch(() => setInsurancePolicies([]));
-  }, [profile]);
+  const [composeKind, setComposeKind] = useState<EmergencyAlertKind | null>(null);
+  const [notes, setNotes] = useState("");
+  const [active, setActive] = useState<{ kind: EmergencyAlertKind; stage: SosStage } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [safeTargets, setSafeTargets] = useState<EmergencyContact[] | null>(null);
+  const [closeError, setCloseError] = useState(false);
 
-  const loadHistory = () => {
-    if (!profile) {
-      setHistoryLoading(false);
-      return;
-    }
+  const loadData = useCallback(() => {
+    if (!profileId) return;
+    const request = fetchSosData(profileId);
+    dataRequest.current = request;
+    setData(null);
+    request.then((loaded) => {
+      if (dataRequest.current === request) setData(loaded);
+    });
+  }, [profileId]);
+
+  const loadHistory = useCallback(() => {
+    if (!profileId) return;
     setHistoryLoading(true);
     emergencyAlertsApi
-      .getByProfile(profile.profileId)
-      .then(setHistory)
+      .getByProfile(profileId)
+      .then((alerts) => {
+        setHistory(alerts);
+        setHistoryFailed(false);
+      })
+      .catch(() => setHistoryFailed(true))
       .finally(() => setHistoryLoading(false));
-  };
+  }, [profileId]);
 
-  useEffect(loadHistory, [profile]);
+  useEffect(loadData, [loadData]);
+  useEffect(() => {
+    setHistory([]);
+    loadHistory();
+  }, [loadHistory]);
 
-  // Once location access is granted, keep a fresh reading ready so a one-tap SOS doesn't have
-  // to wait for (or miss) a GPS fix.
+  // Once location access is granted, keep a fresh reading ready so an SOS doesn't have to
+  // wait for (or miss) a GPS fix.
   useEffect(() => {
     if (locationStatus !== "granted") return;
     return watchLocation((fix) => {
@@ -117,391 +155,406 @@ export default function SosTab() {
     });
   }, [locationStatus]);
 
-  /**
-   * Best available location: a fresh background reading, else a new reading, else the last
-   * reading saved on this device (flagged as such). Empty coords when nothing is available.
-   */
-  const resolveLocation = async (): Promise<ResolvedLocation & { error?: string }> => {
+  /** Starts looking for a location now, so it's ready by the time the alert goes out. */
+  const startLocating = () => {
     const background = liveFix.current;
-    if (background && Date.now() - background.timestamp < FRESH_FIX_MS) return { coords: background.coords };
+    locationRequest.current =
+      background && Date.now() - background.timestamp < FRESH_FIX_MS
+        ? Promise.resolve({ coords: background.coords })
+        : getCurrentLocation().then((result) => (result.ok ? { coords: result.fix.coords } : lastKnownLocation()));
+  };
 
-    const result = await Promise.race([
-      getCurrentLocation(),
-      new Promise<{ ok: false; reason: string }>((resolve) =>
-        setTimeout(() => resolve({ ok: false, reason: "Timed out getting your location." }), MAX_LOCATION_WAIT_MS)
+  const lastKnownLocation = (): ResolvedLocation => {
+    const stored = getLastKnownFix();
+    return stored
+      ? { coords: stored.coords, note: `last known location, recorded ${describeFixAge(stored)}` }
+      : { coords: "" };
+  };
+
+  const sendEmails = async (targets: { name: string; email: string }[], subject: string, body: string) => {
+    if (targets.length === 0 || !isEmailJsConfigured) return new Set<string>();
+    const fromName = (holder && fullNameOf(holder)) || (profile && fullNameOf(profile)) || "PocketHealth user";
+    const { sent } = await sendEmergencyEmails(targets, { subject, message: body, fromName });
+    return new Set(sent.map((r) => r.email));
+  };
+
+  /** Saves the alert and any recording. Returns what was saved; never throws. */
+  const saveAlert = async (
+    kind: EmergencyAlertKind,
+    noteText: string,
+    location: ResolvedLocation,
+    messageText: string
+  ) => {
+    let recordingDocumentId: string | undefined;
+    let recording: "none" | "saved" | "failed" = "none";
+    const blob = await recorder.finish();
+    if (blob) {
+      try {
+        const doc = await documentsApi.create({
+          ownerProfileId: profileId!,
+          docType: "emergency_recording",
+          fileUrl: await fileToDataUrl(blob),
+          fileName: `emergency-recording-${Date.now()}.${blob.type.includes("mp4") ? "m4a" : "webm"}`,
+        });
+        recordingDocumentId = doc.documentId;
+        recording = "saved";
+      } catch {
+        recording = "failed";
+      }
+    }
+    try {
+      const alert = await emergencyAlertsApi.create({
+        profileId: profileId!,
+        alertType: kind,
+        notes: noteText || undefined,
+        location: location.coords || (profile?.residence ? `${profile.residence} (home address)` : undefined),
+        message: messageText,
+        recordingDocumentId,
+      });
+      return { alertId: alert.alertId as string | null, recording, saving: false };
+    } catch {
+      return { alertId: null, recording, saving: false };
+    }
+  };
+
+  /**
+   * Reaching people comes first: the emails go out whether or not the alert can be saved, and
+   * every outcome ends on a screen with call, WhatsApp and SMS buttons.
+   */
+  const sendAlert = async (kind: EmergencyAlertKind, noteText: string) => {
+    if (!profile || !profileId) return;
+    setComposeKind(null);
+    setActive({ kind, stage: { step: "sending", label: "Getting your location..." } });
+
+    const [location, loaded] = await Promise.all([
+      within(locationRequest.current ?? Promise.resolve(lastKnownLocation()), lastKnownLocation()),
+      within(
+        data && !data.contactsFailed ? Promise.resolve(data) : fetchSosData(profileId),
+        { ...(data ?? EMPTY_DATA), contactsFailed: true, healthInfoFailed: !data?.healthInfo }
       ),
     ]);
-    if (result.ok) return { coords: result.fix.coords };
+    setData(loaded);
 
-    const stored = getLastKnownFix();
-    if (stored) {
-      return { coords: stored.coords, note: `last known location, recorded ${describeFixAge(stored)}`, error: result.reason };
-    }
-    return { coords: "", error: result.reason };
+    const message = buildEmergencyMessage({
+      alertKind: kind,
+      profile,
+      sender: isDependant && holder ? holder : null,
+      healthInfo: loaded.healthInfo,
+      healthInfoUnavailable: loaded.healthInfoFailed,
+      insurancePolicies: loaded.policies,
+      notes: noteText,
+      location: location.coords,
+      locationNote: location.note,
+    });
+    const targets = getEmailTargets(loaded.contacts, kind).map((c) => ({ name: c.name, email: c.email!.trim() }));
+
+    setActive({ kind, stage: { step: "sending", label: "Contacting your people..." } });
+    const saving = saveAlert(kind, noteText, location, message.body);
+    const sent = await sendEmails(targets, message.subject, message.body).catch(() => new Set<string>());
+
+    const people: SosPerson[] = loaded.contacts.map((c) => {
+      const email = c.email?.trim();
+      const targeted = isEmailJsConfigured && targets.some((t) => t.email === email);
+      return {
+        key: c.contactId,
+        name: c.name,
+        phone: c.phone1,
+        email: !targeted ? "not_emailed" : sent.has(email!) ? "sent" : "failed",
+      };
+    });
+    loaded.kin
+      .filter((k) => k.phone1 && !loaded.contacts.some((c) => samePhone(c.phone1, k.phone1)))
+      .forEach((k) =>
+        people.push({ key: k.nextOfKinId, name: `${k.fullName} (next of kin)`, phone: k.phone1, email: "not_emailed" })
+      );
+
+    // Show the result as soon as the emails are done; saving can take longer on a bad connection.
+    const saved = await within(saving, { alertId: null, recording: "none" as const, saving: true });
+    setActive({
+      kind,
+      stage: {
+        step: "done",
+        result: {
+          message,
+          people,
+          contactsFailed: loaded.contactsFailed,
+          location: location.coords,
+          locationNote: location.note,
+          ...saved,
+        },
+      },
+    });
+    saving.then((late) => {
+      setActive((current) =>
+        current?.stage.step === "done" && current.stage.result.message === message
+          ? { ...current, stage: { step: "done", result: { ...current.stage.result, ...late } } }
+          : current
+      );
+      loadHistory();
+    });
   };
 
-  const applyResolvedLocation = (resolved: ResolvedLocation & { error?: string }) => {
-    setLocation(resolved.coords);
-    setLocationNote(resolved.note);
-    setLocationError(resolved.error ?? null);
+  const sendRef = useRef(sendAlert);
+  sendRef.current = sendAlert;
+
+  const countdown = active?.stage.step === "countdown" ? active.stage.secondsLeft : null;
+  const countdownKind = active?.kind;
+  useEffect(() => {
+    if (countdown === null || !countdownKind) return;
+    const timer = setTimeout(() => {
+      if (countdown <= 1) sendRef.current(countdownKind, "");
+      else setActive({ kind: countdownKind, stage: { step: "countdown", secondsLeft: countdown - 1 } });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [countdown, countdownKind]);
+
+  const startCountdown = (kind: EmergencyAlertKind) => {
+    recorder.reset();
+    startLocating();
+    setActive({ kind, stage: { step: "countdown", secondsLeft: COUNTDOWN_SECONDS } });
   };
 
-  const resetPanel = () => {
-    setOpenKind(null);
+  const openCompose = (kind: EmergencyAlertKind) => {
+    recorder.reset();
     setNotes("");
-    setLocation("");
-    setLocationNote(undefined);
-    setLocationError(null);
-    setSendError(null);
-    setConfirmedContacts(null);
-    setDelivery(null);
+    startLocating();
+    setComposeKind(kind);
+  };
+
+  const closeCompose = () => {
+    setComposeKind(null);
     recorder.reset();
   };
 
-  const locateNow = async () => {
-    setLocating(true);
-    applyResolvedLocation(await resolveLocation());
-    setLocating(false);
-  };
+  const closeSheet = useCallback(() => setActive(null), []);
 
-  const openPanel = (kind: AlertKind) => {
-    resetPanel();
-    setOpenKind(kind);
-    // Start locating straight away so the alert carries a location even if "Use my location"
-    // isn't pressed.
-    locateNow();
-  };
-
-  const performSend = async (
-    kind: AlertKind,
-    notesText: string,
-    providedLocation: string,
-    providedLocationNote?: string
-  ) => {
-    if (!profile) return;
-    setSending(true);
-    setSendError(null);
-    try {
-      // Never send without trying for a location, unless a lookup for this alert already failed.
-      if (!providedLocation && !locationError) {
-        setLocating(true);
-        const resolved = await resolveLocation();
-        setLocating(false);
-        applyResolvedLocation(resolved);
-        providedLocation = resolved.coords;
-        providedLocationNote = resolved.note;
-      }
-
-      let recordingDocumentId: string | undefined;
-      if (recorder.audioBlob) {
-        const dataUrl = await fileToDataUrl(recorder.audioBlob);
-        const doc = await documentsApi.create({
-          ownerProfileId: profile.profileId,
-          docType: "emergency_recording",
-          fileUrl: dataUrl,
-          fileName: `emergency-recording-${Date.now()}.webm`,
-        });
-        recordingDocumentId = doc.documentId;
-      }
-
-      // Location: prefer a live reading; if none was captured, fall back to the profile's
-      // address on file; if neither is available, the field is left blank in the message.
-      const effectiveLocation = providedLocation || profile.residence || "";
-
-      await emergencyAlertsApi.create({
-        profileId: profile.profileId,
-        alertType: kind,
-        notes: notesText || undefined,
-        location: effectiveLocation || undefined,
-        recordingDocumentId,
-      });
-
-      const [contacts, kin] = await Promise.all([
-        emergencyContactsApi.getByProfile(profile.profileId),
-        nextOfKinApi.getByProfile(profile.profileId),
-      ]);
-      // Health Emergency goes to the primary contact only; other alerts go to everyone on file.
-      const primary = getPrimaryContact(contacts);
-      const targetContacts = kind === "health" ? (primary ? [primary] : []) : contacts;
-      const recipients = [
-        ...(kind === "health"
-          ? []
-          : kin.map((k) => ({ name: `${k.fullName} (Next of kin)`, email: null as string | null }))),
-        ...targetContacts.map((c) => ({ name: c.name, email: c.email })),
-      ];
-      setConfirmedContacts(recipients);
-
-      const emailRecipients = targetContacts
-        .filter((c) => !!c.email)
-        .map((c) => ({ name: c.name, email: c.email as string }));
-      const { subject, body, mailto } = buildEmergencyMessage({
-        alertKind: kind,
-        profile,
-        healthInfo,
-        insurancePolicies,
-        notes: notesText,
-        // The message reports current location and residence separately, so it only gets the
-        // live (or last known) reading — never the residence dressed up as a location.
-        location: providedLocation,
-        locationNote: providedLocation ? providedLocationNote : undefined,
-        recipientEmails: emailRecipients.map((r) => r.email),
-      });
-
-      if (emailRecipients.length === 0) {
-        setDelivery({ status: "none" });
-      } else if (!isEmailJsConfigured) {
-        window.location.href = mailto;
-        setDelivery({ status: "mail_app" });
-      } else {
-        const fromName = [profile.otherNames, profile.surname].filter(Boolean).join(" ") || "PocketHealth user";
-        try {
-          const { sent, failed } = await sendEmergencyEmails(emailRecipients, { subject, message: body, fromName });
-          if (sent.length === 0) {
-            // EmailJS is unreachable — don't leave the person stranded, hand off to the mail app.
-            window.location.href = mailto;
-            setDelivery({ status: "mail_app" });
-          } else if (failed.length > 0) {
-            setDelivery({ status: "partial", failed: failed.map((f) => f.name) });
-          } else {
-            setDelivery({ status: "emailed" });
+  const retryEmails = async () => {
+    if (active?.stage.step !== "done") return;
+    const { result } = active.stage;
+    const targets = (data?.contacts ?? [])
+      .filter((c) => result.people.some((p) => p.key === c.contactId && p.email === "failed"))
+      .map((c) => ({ name: c.name, email: c.email!.trim(), key: c.contactId }));
+    setRetrying(true);
+    const sent = await sendEmails(targets, result.message.subject, result.message.body).catch(() => new Set<string>());
+    setRetrying(false);
+    const sentKeys = new Set(targets.filter((t) => sent.has(t.email)).map((t) => t.key));
+    setActive((current) =>
+      current?.stage.step === "done"
+        ? {
+            ...current,
+            stage: {
+              step: "done",
+              result: {
+                ...current.stage.result,
+                people: current.stage.result.people.map((p) => (sentKeys.has(p.key) ? { ...p, email: "sent" } : p)),
+              },
+            },
           }
-        } catch {
-          window.location.href = mailto;
-          setDelivery({ status: "mail_app" });
-        }
-      }
+        : current
+    );
+  };
 
-      loadHistory();
+  /** Closes the alert, then offers to tell the people who were alerted. */
+  const markSafe = async (alertId: string | null, kind: EmergencyAlertKind) => {
+    setActive(null);
+    setCloseError(false);
+    setSafeTargets(getEmailTargets(data?.contacts ?? [], kind));
+    if (!alertId) return;
+    try {
+      await emergencyAlertsApi.update(alertId, { status: "resolved" });
     } catch {
-      setSendError("Could not log this alert. Please try again.");
-    } finally {
-      setSending(false);
+      setCloseError(true);
     }
-  };
-
-  const send = () => {
-    if (!openKind) return;
-    return performSend(openKind, notes, location, locationNote);
-  };
-
-  /** One-tap SOS: skips the compose panel, grabs a quick location fix, and sends immediately. */
-  const activateNow = async (kind: AlertKind) => {
-    resetPanel();
-    setOpenKind(kind);
-
-    await performSend(kind, "", "");
-  };
-
-  const resolveAlert = async (id: string) => {
-    await emergencyAlertsApi.update(id, { status: "resolved" });
     loadHistory();
   };
 
+  const allowLocation = () => {
+    getCurrentLocation().then((result) => {
+      if (result.ok) liveFix.current = result.fix;
+    });
+  };
+
+  const recordingUrl = useMemo(
+    () => (recorder.audioBlob ? URL.createObjectURL(recorder.audioBlob) : null),
+    [recorder.audioBlob]
+  );
+  useEffect(
+    () => () => {
+      if (recordingUrl) URL.revokeObjectURL(recordingUrl);
+    },
+    [recordingUrl]
+  );
+
+  const subjectName = isDependant && profile ? fullNameOf(profile) : null;
+  const openAlert = history.find((a) => a.status !== "resolved");
+  const primaryName = data ? getEmailTargets(data.contacts, "health")[0]?.name ?? data.contacts[0]?.name : undefined;
+
+  const cards: { kind: EmergencyAlertKind; description: string }[] = [
+    {
+      kind: "health",
+      description: `Sends your location and health info to ${primaryName ?? "your primary contact"}.`,
+    },
+    {
+      kind: "life_in_danger",
+      description: "Sends your location and health info to all your emergency contacts.",
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-3">
-          <button
-            onClick={() => openPanel("health")}
-            className="rounded-2xl border-2 border-warning-300 bg-warning-50 p-6 text-left transition hover:bg-warning-100 dark:border-warning-800 dark:bg-warning-500/10 dark:hover:bg-warning-500/15"
-          >
-            <h3 className="text-lg font-semibold text-warning-700 dark:text-warning-400">Health Emergency</h3>
-            <p className="mt-1 text-sm text-warning-600 dark:text-warning-500">
-              Send your location and health information to your primary emergency contact.
-            </p>
-          </button>
-          <button
-            onClick={() => activateNow("health")}
-            disabled={sending || !profile}
-            className="w-full rounded-xl bg-error-600 px-4 py-3 text-sm font-bold uppercase tracking-wide text-white shadow-theme-xs transition hover:bg-error-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Activate Health Emergency Now!
-          </button>
-        </div>
-        <div className="flex flex-col gap-3">
-          <button
-            onClick={() => openPanel("life_in_danger")}
-            className="rounded-2xl border-2 border-error-300 bg-error-50 p-6 text-left transition hover:bg-error-100 dark:border-error-800 dark:bg-error-500/10 dark:hover:bg-error-500/15"
-          >
-            <h3 className="text-lg font-semibold text-error-700 dark:text-error-400">Life in Danger Emergency</h3>
-            <p className="mt-1 text-sm text-error-600 dark:text-error-500">
-              Log an alert, optionally with a short audio recording as a record of what's happening.
-            </p>
-          </button>
-          <button
-            onClick={() => activateNow("life_in_danger")}
-            disabled={sending || !profile}
-            className="w-full rounded-xl bg-error-600 px-4 py-3 text-sm font-bold uppercase tracking-wide text-white shadow-theme-xs transition hover:bg-error-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Activate Life in Danger Emergency Now!
-          </button>
-        </div>
-      </div>
+      <CallEmergencyButton />
 
-      {openKind && (
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
-          {confirmedContacts ? (
-            <div>
-              <h4 className="text-base font-semibold text-success-600 dark:text-success-400">
-                {kindLabels[openKind]} alert logged
-              </h4>
-              <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                This alert is saved to your account and visible below.{" "}
-                {delivery?.status === "emailed" &&
-                  "Your emergency message with your location and health information has been emailed."}
-                {delivery?.status === "partial" &&
-                  `Your emergency message was emailed, but could not be delivered to: ${delivery.failed.join(", ")}.`}
-                {delivery?.status === "mail_app" &&
-                  "Automatic sending isn't available right now, so the message was opened in your mail app — review it and hit send."}
-                {delivery?.status === "none" &&
-                  (openKind === "health"
-                    ? "It has not been emailed — your primary contact has no email on file."
-                    : "It has not been emailed — none of your contacts has an email on file.")}{" "}
-                {openKind === "health" ? "Your primary contact:" : "Your emergency contacts on file:"}
-              </p>
-              {confirmedContacts.length > 0 ? (
-                <ul className="mt-2 list-inside list-disc text-sm text-gray-700 dark:text-gray-300">
-                  {confirmedContacts.map((c) => (
-                    <li key={c.name}>
-                      {c.name}
-                      {!c.email && <span className="text-warning-600 dark:text-warning-400"> (no email on file)</span>}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-warning-600 dark:text-warning-400">
-                  You don't have any emergency contacts on file yet — add some in the Contacts tab.
-                </p>
-              )}
-              <Button size="sm" className="mt-4" variant="outline" onClick={resetPanel}>
-                Close
-              </Button>
-            </div>
-          ) : (
-            <>
-              <h4 className="mb-4 text-base font-semibold text-gray-800 dark:text-white/90">
-                Send {kindLabels[openKind]} Alert
-              </h4>
+      {!profile && !profileLoading && (
+        <p role="alert" className="rounded-xl bg-error-50 px-4 py-3 text-sm text-error-700 dark:bg-error-500/10 dark:text-error-400">
+          SOS messages aren't available because your profile couldn't be loaded. Please call for help instead.
+        </p>
+      )}
 
-              <TextArea
-                placeholder="What's happening? (optional but helpful)"
-                value={notes}
-                onChange={setNotes}
-                rows={3}
-              />
+      {closeError && (
+        <p role="alert" className="rounded-xl bg-error-50 px-4 py-3 text-sm text-error-700 dark:bg-error-500/10 dark:text-error-400">
+          We couldn't close the alert in your history. Press "I'm safe now" on it below to try again.
+        </p>
+      )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <Button size="sm" variant="outline" onClick={locateNow} disabled={locating}>
-                  {locating ? "Getting location..." : location ? "Refresh location" : "Use my location"}
-                </Button>
-                {location ? (
-                  <span className="text-sm text-gray-500 dark:text-gray-400">
-                    📍 {location}
-                    {locationNote && ` (${locationNote})`}
-                  </span>
-                ) : locating ? null : profile?.residence ? (
-                  <span className="text-sm text-gray-400 dark:text-gray-500">
-                    Will use your address on file: {profile.residence}
-                  </span>
-                ) : (
-                  <span className="text-sm text-gray-400 dark:text-gray-500">
-                    No location available — this field will be left blank.
-                  </span>
-                )}
-              </div>
-
-              {locationError && !locating && (
-                <p className="mt-2 text-sm text-warning-600 dark:text-warning-400">{locationError}</p>
-              )}
-
-              {openKind === "life_in_danger" && (
-                <div className="mt-4 rounded-lg border border-gray-100 p-4 dark:border-gray-800">
-                  <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">Record option</p>
-                  {microphoneStatus === "denied" ? (
-                    <p className="text-sm text-error-500">
-                      Microphone access is blocked for this site. Enable it in your browser's site settings to record.
-                    </p>
-                  ) : microphoneStatus !== "granted" ? (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Button size="sm" variant="outline" onClick={recorder.start}>
-                        Activate microphone access
-                      </Button>
-                      <span className="text-xs text-gray-400 dark:text-gray-500">
-                        Not activated yet — grant access to attach a recording.
-                      </span>
-                    </div>
-                  ) : recorder.status !== "recording" ? (
-                    <Button size="sm" variant="outline" onClick={recorder.start}>
-                      ● Start recording
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={recorder.stop}>
-                      ■ Stop recording ({recorder.elapsedSeconds}s / {recorder.maxSeconds}s)
-                    </Button>
-                  )}
-                  {recorder.error && <p className="mt-2 text-sm text-error-500">{recorder.error}</p>}
-                  {recorder.audioBlob && (
-                    <audio className="mt-3 w-full" controls src={URL.createObjectURL(recorder.audioBlob)} />
-                  )}
-                  <p className="mt-2 text-xs text-gray-400 dark:text-gray-500">
-                    Recordings are saved to your account as a document; the automated email doesn't include a
-                    recording link.
-                  </p>
-                </div>
-              )}
-
-              {sendError && <p className="mt-3 text-sm text-error-500">{sendError}</p>}
-
-              <div className="mt-5 flex justify-end gap-3">
-                <Button variant="outline" onClick={resetPanel}>
-                  Cancel
-                </Button>
-                <Button onClick={send} disabled={sending || !profile}>
-                  {sending ? "Sending..." : "Send Alert"}
-                </Button>
-              </div>
-            </>
-          )}
+      {openAlert && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-error-300 bg-white p-4 dark:border-error-800 dark:bg-white/[0.03]">
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            <span className="font-semibold">You have an open alert</span> from{" "}
+            {new Date(openAlert.createdAt).toLocaleString()}.
+          </p>
+          <Button size="sm" onClick={() => markSafe(openAlert.alertId, openAlert.alertType as EmergencyAlertKind)}>
+            I'm safe now
+          </Button>
         </div>
       )}
 
-      <div>
-        <h4 className="mb-3 text-base font-semibold text-gray-800 dark:text-white/90">Alert history</h4>
-        {historyLoading && <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p>}
-        {!historyLoading && history.length === 0 && (
-          <p className="text-sm text-gray-500 dark:text-gray-400">No emergency alerts logged yet.</p>
-        )}
-        <div className="space-y-3">
-          {history.map((alert) => (
+      <section>
+        <h3 className="text-base font-semibold text-gray-800 dark:text-white/90">
+          Alert your people{subjectName && ` about ${subjectName}`}
+        </h3>
+        <p className="mb-3 mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+          You get {COUNTDOWN_SECONDS} seconds to cancel. This does not call an ambulance or the police.
+        </p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {cards.map(({ kind, description }) => (
             <div
-              key={alert.alertId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-white/[0.03]"
+              key={kind}
+              className="flex flex-col rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]"
             >
-              <div>
-                <div className="flex items-center gap-2">
-                  <Badge color={alert.alertType === "life_in_danger" ? "error" : "warning"} size="sm">
-                    {kindLabels[alert.alertType as AlertKind] ?? alert.alertType}
-                  </Badge>
-                  <Badge color={alert.status === "resolved" ? "success" : "light"} size="sm">
-                    {alert.status}
-                  </Badge>
-                </div>
-                {alert.notes && <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">{alert.notes}</p>}
-                <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                  {new Date(alert.createdAt).toLocaleString()}
-                  {alert.location ? ` · ${alert.location}` : ""}
-                  {alert.recordingDocument ? " · has audio recording" : ""}
-                </p>
-              </div>
-              {alert.status !== "resolved" && (
-                <Button size="sm" variant="outline" onClick={() => resolveAlert(alert.alertId)}>
-                  Mark resolved
-                </Button>
-              )}
+              <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90">{KIND_LABELS[kind]}</h4>
+              <p className="mb-4 mt-1 flex-1 text-sm text-gray-500 dark:text-gray-400">{description}</p>
+              <button
+                type="button"
+                onClick={() => startCountdown(kind)}
+                disabled={!profile}
+                aria-label={`Send SOS: ${KIND_LABELS[kind]}`}
+                className="min-h-16 w-full rounded-xl bg-error-600 px-4 text-lg font-bold text-white transition hover:bg-error-700 focus:outline-hidden focus:ring-4 focus:ring-error-500/40 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Send SOS
+              </button>
+              <button
+                type="button"
+                onClick={() => openCompose(kind)}
+                disabled={!profile}
+                className="mt-2 min-h-11 w-full rounded-lg text-sm font-medium text-gray-600 transition hover:bg-gray-50 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-white/5"
+              >
+                {kind === "health" ? "Add details first" : "Add details or a recording first"}
+              </button>
             </div>
           ))}
         </div>
-      </div>
+      </section>
+
+      {data && profile && (
+        <ReadinessCard
+          contacts={data.contacts}
+          contactsFailed={data.contactsFailed}
+          healthInfo={data.healthInfo}
+          healthInfoFailed={data.healthInfoFailed}
+          locationStatus={locationStatus}
+          onAllowLocation={allowLocation}
+          onRetry={loadData}
+        />
+      )}
+
+      <AlertHistory
+        alerts={history}
+        loading={historyLoading && Boolean(profile)}
+        failed={historyFailed}
+        onRetry={loadHistory}
+        onSafe={(alert) => markSafe(alert.alertId, alert.alertType as EmergencyAlertKind)}
+      />
+
+      {composeKind && (
+        <Modal isOpen onClose={closeCompose} className="m-4 max-h-[90vh] max-w-lg overflow-y-auto p-6">
+          <h4 className="mb-4 pr-12 text-lg font-semibold text-gray-800 dark:text-white/90">
+            {KIND_LABELS[composeKind]}
+            {subjectName && ` for ${subjectName}`}
+          </h4>
+          <TextArea placeholder="What's happening? (optional)" value={notes} onChange={setNotes} rows={3} />
+
+          {composeKind === "life_in_danger" && (
+            <div className="mt-4">
+              {microphoneStatus === "denied" ? (
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  To record, allow the microphone for this site in your browser settings.
+                </p>
+              ) : recorder.status === "recording" ? (
+                <Button className="w-full" variant="outline" onClick={recorder.stop}>
+                  Stop recording ({recorder.elapsedSeconds}s of {recorder.maxSeconds}s)
+                </Button>
+              ) : (
+                <Button className="w-full" variant="outline" onClick={recorder.start}>
+                  {recorder.audioBlob ? "Record again" : "Record what's happening"}
+                </Button>
+              )}
+              {recorder.error && (
+                <p role="alert" className="mt-2 text-sm text-error-600 dark:text-error-400">
+                  {recorder.error}
+                </p>
+              )}
+              {recordingUrl && <audio className="mt-3 w-full" controls src={recordingUrl} />}
+              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                Recordings are saved to your account, not sent to your contacts.
+              </p>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => sendAlert(composeKind, notes.trim())}
+            className="mt-5 min-h-14 w-full rounded-xl bg-error-600 text-base font-bold text-white transition hover:bg-error-700"
+          >
+            Send SOS now
+          </button>
+          <p className="mt-2 text-center text-xs text-gray-500 dark:text-gray-400">Your location is added automatically.</p>
+        </Modal>
+      )}
+
+      {active && (
+        <SosSheet
+          kind={active.kind}
+          subjectName={subjectName}
+          stage={active.stage}
+          retrying={retrying}
+          onCancel={closeSheet}
+          onSendNow={() => sendAlert(active.kind, "")}
+          onRetryEmail={retryEmails}
+          onSafe={() =>
+            markSafe(active.stage.step === "done" ? active.stage.result.alertId : null, active.kind)
+          }
+          onClose={closeSheet}
+        />
+      )}
+
+      {safeTargets && profile && (
+        <SafeModal
+          name={fullNameOf(profile) || "Your contact"}
+          contacts={data?.contacts ?? []}
+          emailTargets={safeTargets}
+          onClose={() => setSafeTargets(null)}
+        />
+      )}
     </div>
   );
 }

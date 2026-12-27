@@ -6,9 +6,13 @@ import { Modal } from "../ui/modal";
 import Button from "../ui/button/Button";
 import Input from "../form/input/InputField";
 import Label from "../form/Label";
+import CountryRegionFields from "../form/CountryRegionFields";
+import { HOME_COUNTRY } from "../../constants/countries";
 import Select from "../form/Select";
 import profilesApi, { ProfileBody } from "../../api/profilesApi";
 import type { Profile } from "../../types/pocketHealth";
+import PayeeSection from "./PayeeSection";
+import { SECTION_IDS } from "./UserMetaCard";
 import { refreshProfileCompletion } from "../../store/profileCompletionStore";
 
 function formatDob(dob: string | null | undefined) {
@@ -39,11 +43,15 @@ function toFormState(profile: Profile | null): ProfileBody {
     phone1: profile?.phone1 ?? "",
     residence: profile?.residence ?? "",
     region: profile?.region ?? "",
+    // Preselected for a new profile; an existing one without a country is left for the user to choose.
+    country: profile ? profile.country ?? "" : HOME_COUNTRY,
   };
 }
 
+/** Personal details; for practitioner and facility accounts, the administrator's details plus who gets paid. */
 export default function UserInfoCard() {
   const { user } = useAuthStore();
+  const isProvider = user?.userCategory === "provider";
   const { profile, loading, error, reload } = useMyProfile();
   const { isOpen, openModal, closeModal } = useModal();
 
@@ -98,16 +106,21 @@ export default function UserInfoCard() {
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div className="w-full">
           <h4 className="text-lg font-semibold text-gray-800 dark:text-white/90 lg:mb-6">
-            Personal Information
+            {isProvider ? "Administrator & Payee Information" : "Personal Information"}
           </h4>
+          {isProvider && (
+            <h5 className="mb-4 mt-4 text-sm font-semibold text-gray-700 dark:text-gray-300 lg:mt-0">Administrator</h5>
+          )}
 
           {loading && <p className="text-sm text-gray-500 dark:text-gray-400">Loading...</p>}
 
           {!loading && !profile && (
             <div className="rounded-lg border border-dashed border-gray-300 p-4 dark:border-gray-700">
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                {error ?? "You haven't completed your profile yet."} Add your details so you can book
-                appointments and consultations.
+                {error && !isProvider ? error : "You haven't completed your profile yet."}{" "}
+                {isProvider
+                  ? "Add the person who manages this account."
+                  : "Add your details so you can book appointments and consultations."}
               </p>
               <Button size="sm" className="mt-3" onClick={handleOpen}>
                 Complete profile
@@ -121,10 +134,11 @@ export default function UserInfoCard() {
               {field("Other names", profile.otherNames)}
               {field("Email", user?.email)}
               {field("Phone", profile.phone1, true)}
-              {field("Date of birth", formatDob(profile.dateOfBirth), true)}
-              {field("Gender", capitalize(profile.gender), true)}
+              {field("Date of birth", formatDob(profile.dateOfBirth), !isProvider)}
+              {field("Gender", capitalize(profile.gender), !isProvider)}
               {field("Residence", profile.residence)}
-              {field("Region", profile.region)}
+              {field("Region / county", profile.region)}
+              {field("Country", profile.country, true)}
             </div>
           )}
         </div>
@@ -139,14 +153,22 @@ export default function UserInfoCard() {
         )}
       </div>
 
+      {isProvider && (
+        <section id={SECTION_IDS.payee} className="mt-6 scroll-mt-24 border-t border-gray-100 pt-6 dark:border-gray-800">
+          <PayeeSection />
+        </section>
+      )}
+
       <Modal isOpen={isOpen} onClose={closeModal} className="max-w-[700px] m-4">
         <div className="no-scrollbar relative w-full max-w-[700px] overflow-y-auto rounded-3xl bg-white p-4 dark:bg-gray-900 lg:p-11">
           <div className="px-2 pr-14">
             <h4 className="mb-2 text-2xl font-semibold text-gray-800 dark:text-white/90">
-              {profile ? "Edit Personal Information" : "Complete Your Profile"}
+              {isProvider ? "Administrator Information" : profile ? "Edit Personal Information" : "Complete Your Profile"}
             </h4>
             <p className="mb-6 text-sm text-gray-500 dark:text-gray-400 lg:mb-7">
-              Update your details to keep your profile up-to-date.
+              {isProvider
+                ? "The person who manages this account and can be contacted about it."
+                : "Update your details to keep your profile up-to-date."}
             </p>
           </div>
           <div className="flex flex-col">
@@ -198,13 +220,11 @@ export default function UserInfoCard() {
                     onChange={(e) => setForm({ ...form, residence: e.target.value })}
                   />
                 </div>
-                <div>
-                  <Label>Region</Label>
-                  <Input
-                    value={form.region}
-                    onChange={(e) => setForm({ ...form, region: e.target.value })}
-                  />
-                </div>
+                <CountryRegionFields
+                  country={form.country ?? ""}
+                  region={form.region ?? ""}
+                  onChange={(next) => setForm({ ...form, ...next })}
+                />
               </div>
               {saveError && <p className="mt-4 text-sm text-error-500">{saveError}</p>}
             </div>

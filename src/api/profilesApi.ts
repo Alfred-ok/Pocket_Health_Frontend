@@ -10,6 +10,7 @@ export interface ProfileBody {
   phone1?: string;
   residence?: string;
   region?: string;
+  country?: string;
   relation?: string;
   isPrimary?: boolean;
 }

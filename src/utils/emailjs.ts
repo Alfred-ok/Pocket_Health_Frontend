@@ -6,6 +6,9 @@ const PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY as string | undefined
 
 export const isEmailJsConfigured = Boolean(SERVICE_ID && TEMPLATE_ID && PUBLIC_KEY);
 
+/** An email that hasn't been confirmed by then counts as failed, so nobody waits on it. */
+const SEND_TIMEOUT_MS = 15_000;
+
 export interface EmergencyEmailRecipient {
   name: string;
   email: string;
@@ -37,7 +40,8 @@ export async function sendEmergencyEmails(
 
   const results = await Promise.allSettled(
     recipients.map((recipient) =>
-      emailjs.send(
+      Promise.race([
+        emailjs.send(
         SERVICE_ID!,
         TEMPLATE_ID!,
         {
@@ -48,7 +52,9 @@ export async function sendEmergencyEmails(
           message,
         },
         { publicKey: PUBLIC_KEY! }
-      )
+      ),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out")), SEND_TIMEOUT_MS)),
+      ])
     )
   );
 

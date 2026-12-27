@@ -13,6 +13,12 @@ export interface HealthInfoBody {
   drugUse?: string;
 }
 
+/** The backend answers 400 "Health info not found" when a profile has none saved yet. */
+export function isHealthInfoMissingError(err: unknown): boolean {
+  const e = err as { response?: { status?: number; data?: { message?: string } } };
+  return e.response?.status === 404 || /health info not found/i.test(e.response?.data?.message ?? "");
+}
+
 const healthInfoApi = {
   create: async (body: HealthInfoBody) => {
     const res = await api.post<ApiResponse<HealthInfo>>("/health-info", body);

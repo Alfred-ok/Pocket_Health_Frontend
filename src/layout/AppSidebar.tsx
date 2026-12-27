@@ -6,6 +6,7 @@ import {
   CalenderIcon,
   ChevronDownIcon,
   DocsIcon,
+  DollarLineIcon,
   GridIcon,
   HorizontaLDots,
   ListIcon,
@@ -53,15 +54,7 @@ const patientNavItems: NavItem[] = [
 ];
 
 const patientOthersItems: NavItem[] = [
-  {
-    icon: <UserCircleIcon />,
-    name: "My Health",
-    subItems: [
-      { name: "My Profile",          path: "/profile"   },
-      { name: "Health Info",         path: "/health-info"},
-      { name: "Insurance",           path: "/insurance"  },
-    ],
-  },
+  { icon: <UserCircleIcon />, name: "Profile Info", path: "/profile-info" },
   {
     icon: <PageIcon />,
     name: "My Records",
@@ -92,6 +85,7 @@ const providerNavItems: NavItem[] = [
   { icon: <CalenderIcon />, name: "Consultations", path: "/consultations"},
   { icon: <CalenderIcon />, name: "Appointments",  path: "/appointments" },
   { icon: <TableIcon />,    name: "My Schedule",   path: "/schedule"     },
+  { icon: <DollarLineIcon />, name: "My Rates",    path: "/rates"        },
   { icon: <PieChartIcon />, name: "Earnings",      path: "/earnings"     },
 ];
 
@@ -136,9 +130,7 @@ const adminOthersItems: NavItem[] = [
     icon: <UserCircleIcon />,
     name: "Patients",
     subItems: [
-      { name: "User Profiles",       path: "/profile"    },
-      { name: "Health Info",         path: "/health-info"},
-      { name: "Insurance",           path: "/insurance"  },
+      { name: "Profile Info",           path: "/profile-info"  },
       { name: "Emergency Contacts",  path: "/emergency"  },
     ],
   },

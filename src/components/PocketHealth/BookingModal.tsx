@@ -9,6 +9,7 @@ import { feeLabel } from "../../constants/providerCategories";
 import {
   EmptyState,
   ErrorNote,
+  FeeAmount,
   FlowStepper,
   ProfilePicker,
   VisitTypePicker,
@@ -19,6 +20,7 @@ import {
   providerPlace,
 } from "./flow/FlowParts";
 import type { AvailableSlot, Provider } from "../../types/pocketHealth";
+import { feeFor } from "../../utils/rates";
 import { visitLabel, type VisitType } from "../../constants/visitTypes";
 
 interface BookingModalProps {
@@ -185,7 +187,8 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const bookingFor = profiles.find((p) => p.profileId === profileId) ?? null;
   const bookingForName = bookingFor ? profileName(bookingFor) : "";
   const place = providerPlace(provider);
-  const fee = formatKes(provider.rates);
+  const feeKes = feeFor(provider, "in_person", visitType);
+  const fee = formatKes(feeKes);
   const noHours = workingDays !== null && workingDays.size === 0;
 
   const handleConfirm = async () => {
@@ -227,7 +230,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
       </SummaryRow>
       {fee && (
         <SummaryRow icon="💳" label={feeLabel(provider.category)}>
-          {fee}
+          <FeeAmount provider={provider} mode="in_person" type={visitType} />
         </SummaryRow>
       )}
       <SummaryRow icon="⏱️" label="Duration">
@@ -246,7 +249,7 @@ const BookingModal: React.FC<BookingModalProps> = ({
   const timeStep = (
     <>
       <ProfilePicker profiles={profiles} value={profileId} onChange={setProfileId} question="Who is this appointment for?" />
-      <VisitTypePicker mode="in_person" value={visitType} onChange={setVisitType} />
+      <VisitTypePicker provider={provider} mode="in_person" value={visitType} onChange={setVisitType} />
 
       {/* Week strip */}
       <div className="mb-3 flex items-center justify-between">
@@ -384,7 +387,9 @@ const BookingModal: React.FC<BookingModalProps> = ({
           {fee && (
             <div>
               <dt className="text-gray-400">{feeLabel(provider.category)}</dt>
-              <dd className="font-medium text-gray-800 dark:text-white/90">{fee}</dd>
+              <dd className="font-medium text-gray-800 dark:text-white/90">
+                <FeeAmount provider={provider} mode="in_person" type={visitType} />
+              </dd>
             </div>
           )}
         </dl>

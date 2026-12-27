@@ -56,7 +56,7 @@ export default function BalanceCard({ data }: { data: DashboardData }) {
         )}
       </Link>
       <Link
-        to="/insurance"
+        to="/profile-info?tab=insurance"
         className="flex items-center justify-between border-t border-gray-100 px-5 py-3 text-sm transition hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/[0.02]"
       >
         <span className="text-gray-500 dark:text-gray-400">Insurance</span>

@@ -1,4 +1,5 @@
 import { normalizeVisitType, type VisitType } from "../constants/visitTypes";
+import { rateFor } from "./rates";
 import type { Appointment, Consultation, Profile, Provider } from "../types/pocketHealth";
 
 /**
@@ -37,7 +38,8 @@ export function fromAppointment(a: Appointment): VisitEntry {
     patient: a.patientProfile,
     when: new Date(a.scheduledAt),
     durationMin: a.durationSlot ?? null,
-    amount: a.provider.rates ?? null,
+    // Older bookings have no agreed fee, so show the plain rate: today's discount was not part of the deal.
+    amount: a.agreedFee ?? rateFor(a.provider, "in_person", normalizeVisitType(a.visitType)),
     appointment: a,
   };
 }

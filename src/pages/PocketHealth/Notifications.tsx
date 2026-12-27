@@ -2,12 +2,16 @@ import { useEffect, useState } from "react";
 import PageMeta from "../../components/common/PageMeta";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
 import Button from "../../components/ui/button/Button";
+import HealthInfoReminder from "../../components/PocketHealth/profileinfo/HealthInfoReminder";
+import { useProfileCompletion } from "../../store/profileCompletionStore";
 import { useAuthStore } from "../../store/authStore";
 import notificationsApi from "../../api/notificationsApi";
 import type { Notification } from "../../types/pocketHealth";
 
 export default function Notifications() {
   const { user } = useAuthStore();
+  const { missing } = useProfileCompletion();
+  const needsHealthInfo = missing.some((m) => m.key === "healthInfo");
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -49,11 +53,12 @@ export default function Notifications() {
       </div>
 
       {loading && <p className="text-sm text-gray-500 dark:text-gray-400">Loading notifications...</p>}
-      {!loading && notifications.length === 0 && (
+      {!loading && notifications.length === 0 && !needsHealthInfo && (
         <p className="text-sm text-gray-500 dark:text-gray-400">You have no notifications yet.</p>
       )}
 
       <div className="space-y-2">
+        <HealthInfoReminder />
         {notifications.map((n) => (
           <button
             key={n.notificationId}

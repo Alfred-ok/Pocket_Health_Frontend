@@ -1,22 +1,15 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router";
 import PageMeta from "../../components/common/PageMeta";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
 import SosTab from "../../components/PocketHealth/emergency/SosTab";
 import ServicesTab from "../../components/PocketHealth/emergency/ServicesTab";
 import ContactsTab from "../../components/PocketHealth/emergency/ContactsTab";
 import HealthInfoTab from "../../components/PocketHealth/emergency/HealthInfoTab";
-
-type TabKey = "sos" | "services" | "contacts" | "health";
-
-const tabs: { key: TabKey; label: string }[] = [
-  { key: "sos", label: "SOS" },
-  { key: "services", label: "Emergency Services" },
-  { key: "contacts", label: "Emergency Contacts" },
-  { key: "health", label: "Health Info" },
-];
+import { EMERGENCY_TABS, getEmergencyTab } from "../../config/emergencyTabs";
 
 export default function Emergency() {
-  const [tab, setTab] = useState<TabKey>("sos");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = getEmergencyTab(searchParams);
 
   return (
     <>
@@ -26,21 +19,23 @@ export default function Emergency() {
       />
       <PageBreadcrumb pageTitle="Emergency" />
 
-      <div className="mb-5 flex flex-wrap gap-2">
-        {tabs.map((t) => (
+      <nav aria-label="Emergency sections" className="mb-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        {EMERGENCY_TABS.map((t) => (
           <button
             key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`rounded-lg px-3 py-1.5 text-sm transition ${
+            type="button"
+            aria-current={tab === t.key ? "page" : undefined}
+            onClick={() => setSearchParams(t.key === "sos" ? {} : { tab: t.key })}
+            className={`min-h-11 rounded-lg px-4 text-sm font-medium transition ${
               tab === t.key
                 ? "bg-brand-500 text-white"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/5 dark:text-gray-300"
+                : "bg-white text-gray-600 hover:bg-gray-100 dark:bg-white/5 dark:text-gray-300"
             }`}
           >
             {t.label}
           </button>
         ))}
-      </div>
+      </nav>
 
       {tab === "sos" && <SosTab />}
       {tab === "services" && <ServicesTab />}

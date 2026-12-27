@@ -29,7 +29,7 @@ export default function HealthSnapshot({ healthInfo, loading }: { healthInfo: He
     <div>
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Health snapshot</h3>
-        <Link to="/health-info" className="text-xs font-medium text-brand-500 hover:text-brand-600">
+        <Link to="/profile-info?tab=health-info" className="text-xs font-medium text-brand-500 hover:text-brand-600">
           {healthInfo ? "Update" : "Add health info"} →
         </Link>
       </div>
@@ -37,7 +37,7 @@ export default function HealthSnapshot({ healthInfo, loading }: { healthInfo: He
         {stats.map(({ icon: Icon, label, value, iconBg }) => (
           <Link
             key={label}
-            to="/health-info"
+            to="/profile-info?tab=health-info"
             className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 transition hover:shadow-theme-md dark:border-gray-800 dark:bg-white/[0.03]"
           >
             <div className={`flex size-11 shrink-0 items-center justify-center rounded-full ${iconBg}`}>

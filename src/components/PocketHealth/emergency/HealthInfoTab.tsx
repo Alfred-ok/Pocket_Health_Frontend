@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useActiveProfile } from "../../../hooks/useActiveProfile";
-import healthInfoApi from "../../../api/healthInfoApi";
+import healthInfoApi, { isHealthInfoMissingError } from "../../../api/healthInfoApi";
 import insuranceApi from "../../../api/insuranceApi";
 import { ageFromDob } from "../../../utils/emergencyMessage";
 import type { HealthInfo, Insurance } from "../../../types/pocketHealth";
@@ -16,7 +16,7 @@ const field = (label: string, value: string | null | undefined, emphasize = fals
           : "text-sm font-medium text-gray-800 dark:text-white/90"
       }
     >
-      {value || "—"}
+      {value || "Not recorded"}
     </p>
   </div>
 );
@@ -26,6 +26,7 @@ export default function HealthInfoTab() {
   const [info, setInfo] = useState<HealthInfo | null>(null);
   const [policies, setPolicies] = useState<Insurance[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!profile) {
@@ -33,9 +34,16 @@ export default function HealthInfoTab() {
       return;
     }
     setLoading(true);
+    setFailed(false);
     Promise.all([
-      healthInfoApi.getByProfile(profile.profileId).catch(() => null),
-      insuranceApi.getByProfile(profile.profileId).catch(() => []),
+      healthInfoApi.getByProfile(profile.profileId).catch((err) => {
+        if (!isHealthInfoMissingError(err)) setFailed(true);
+        return null;
+      }),
+      insuranceApi.getByProfile(profile.profileId).catch(() => {
+        setFailed(true);
+        return [];
+      }),
     ])
       .then(([healthInfoResult, policiesResult]) => {
         setInfo(healthInfoResult);
@@ -52,6 +60,15 @@ export default function HealthInfoTab() {
     return <p className="text-sm text-gray-500 dark:text-gray-400">Complete your profile first.</p>;
   }
 
+  // Blank fields would read as "no allergies" to a responder, so a failed load shows nothing at all.
+  if (failed) {
+    return (
+      <p role="alert" className="rounded-xl bg-error-50 px-4 py-3 text-sm text-error-700 dark:bg-error-500/10 dark:text-error-400">
+        We couldn't load your health information. Check your connection and reload the page.
+      </p>
+    );
+  }
+
   const fullName = [profile.otherNames, profile.surname].filter(Boolean).join(" ");
 
   return (
@@ -59,7 +76,7 @@ export default function HealthInfoTab() {
       <div className="flex items-center justify-between">
         <h3 className="text-base font-medium text-gray-800 dark:text-white/90">Emergency health snapshot</h3>
         <Link
-          to="/health-info"
+          to="/profile-info?tab=health-info"
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm text-gray-700 ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/5 dark:hover:text-gray-300"
         >
           Edit
@@ -90,7 +107,7 @@ export default function HealthInfoTab() {
             Health insurer
           </h4>
           <Link
-            to="/insurance"
+            to="/profile-info?tab=insurance"
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-4 py-3 text-sm text-gray-700 ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/5 dark:hover:text-gray-300"
           >
             Edit

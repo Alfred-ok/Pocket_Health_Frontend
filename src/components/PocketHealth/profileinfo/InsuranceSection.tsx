@@ -1,19 +1,17 @@
 import { useEffect, useState } from "react";
-import PageMeta from "../../components/common/PageMeta";
-import PageBreadcrumb from "../../components/common/PageBreadCrumb";
-import Button from "../../components/ui/button/Button";
-import { Modal } from "../../components/ui/modal";
-import { useModal } from "../../hooks/useModal";
-import { useActiveProfile } from "../../hooks/useActiveProfile";
-import Label from "../../components/form/Label";
-import Input from "../../components/form/input/InputField";
-import insuranceApi, { InsuranceBody } from "../../api/insuranceApi";
-import { PlusIcon, TrashBinIcon, PencilIcon } from "../../icons";
-import type { Insurance } from "../../types/pocketHealth";
+import Button from "../../ui/button/Button";
+import { Modal } from "../../ui/modal";
+import { useModal } from "../../../hooks/useModal";
+import { useActiveProfile } from "../../../hooks/useActiveProfile";
+import Label from "../../form/Label";
+import Input from "../../form/input/InputField";
+import insuranceApi, { InsuranceBody } from "../../../api/insuranceApi";
+import { PlusIcon, TrashBinIcon, PencilIcon } from "../../../icons";
+import type { Insurance } from "../../../types/pocketHealth";
 
 const emptyForm: InsuranceBody = { insurerName: "", policyNumber: "", phone1: "", phone2: "", email: "" };
 
-export default function InsurancePage() {
+export default function InsuranceSection() {
   const { activeProfile: profile, loading: profileLoading } = useActiveProfile();
   const { isOpen, openModal, closeModal } = useModal();
 
@@ -84,9 +82,6 @@ export default function InsurancePage() {
 
   return (
     <>
-      <PageMeta title="Insurance | PocketHealth" description="NHIF, private cover details, policy numbers and contacts." />
-      <PageBreadcrumb pageTitle="Insurance" />
-
       <div className="mb-5 flex justify-end">
         {profile && (
           <Button size="sm" startIcon={<PlusIcon className="size-4" />} onClick={handleOpenAdd}>

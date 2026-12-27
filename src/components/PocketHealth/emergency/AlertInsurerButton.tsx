@@ -2,12 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useActiveProfile } from "../../../hooks/useActiveProfile";
 import insuranceApi from "../../../api/insuranceApi";
+import { telHref } from "../../../utils/phone";
 import type { Insurance } from "../../../types/pocketHealth";
-
-/** Strips spaces, dashes and brackets so the number works in a tel: link ("+256 (0) 31-2" -> "+2560312"). */
-function toTelHref(phone: string): string {
-  return `tel:${phone.replace(/[^\d+]/g, "")}`;
-}
 
 /**
  * Health Insurer card action: a "Call My Insurance" button that dials the phone number of
@@ -51,7 +47,7 @@ export default function AlertInsurerButton() {
     return (
       <div className="mt-4">
         <Link
-          to="/insurance"
+          to="/profile-info?tab=insurance"
           className="inline-flex w-full items-center justify-center rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-white/5"
         >
           {policies.length === 0 ? "Add your insurer" : "Add your insurer's phone number"}
@@ -70,7 +66,7 @@ export default function AlertInsurerButton() {
       {callable.map(({ policy, phone }) => (
         <a
           key={policy.insuranceId}
-          href={toTelHref(phone)}
+          href={telHref(phone)}
           className="inline-flex w-full flex-col items-center justify-center rounded-lg bg-error-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-error-600"
         >
           <span>Call My Insurance{callable.length > 1 ? ` (${policy.insurerName})` : ""}</span>

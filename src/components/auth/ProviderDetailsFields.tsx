@@ -1,6 +1,8 @@
 import { useState } from "react";
 import Label from "../form/Label";
 import Input from "../form/input/InputField";
+import CountryRegionFields from "../form/CountryRegionFields";
+import { HOME_COUNTRY } from "../../constants/countries";
 import { PROVIDER_CATEGORIES, PROVIDER_TYPE_GROUPS, specialtiesFor } from "../../constants/providerCategories";
 import type { Provider } from "../../types/pocketHealth";
 
@@ -32,7 +34,7 @@ export interface ProviderDetails {
   specialty: string;
   location: string;
   region: string;
-  rates: string;
+  country: string;
 }
 
 export const emptyProviderDetails: ProviderDetails = {
@@ -41,7 +43,7 @@ export const emptyProviderDetails: ProviderDetails = {
   specialty: "",
   location: "",
   region: "",
-  rates: "",
+  country: HOME_COUNTRY,
 };
 
 /** Blank details pre-set to the first category of the given kind. */
@@ -57,12 +59,11 @@ export const detailsFromProvider = (p: Provider): ProviderDetails => ({
   specialty: p.specialty ?? "",
   location: p.location ?? "",
   region: p.region ?? "",
-  rates: p.rates != null ? String(p.rates) : "",
+  country: p.country ?? "",
 });
 
 /** Converts form values into the POST /providers body (blank optional fields are omitted). */
 export function toProviderBody(userId: string, d: ProviderDetails) {
-  const rates = parseFloat(d.rates);
   return {
     userId,
     providerName: d.providerName.trim(),
@@ -70,22 +71,20 @@ export function toProviderBody(userId: string, d: ProviderDetails) {
     specialty: d.specialty.trim() || undefined,
     location: d.location.trim() || undefined,
     region: d.region.trim() || undefined,
-    rates: Number.isFinite(rates) ? rates : undefined,
+    country: d.country || undefined,
     isAvailable: true,
   };
 }
 
 /** Converts form values into a PATCH /providers/{id} body (blank text fields are cleared). */
 export function toProviderUpdateBody(d: ProviderDetails) {
-  const rates = parseFloat(d.rates);
   return {
     providerName: d.providerName.trim(),
     category: d.category,
     specialty: d.specialty.trim() || null,
     location: d.location.trim() || null,
     region: d.region.trim() || null,
-    // The backend parses whatever "rates" holds, so only send it when it is a real number.
-    ...(Number.isFinite(rates) ? { rates } : {}),
+    country: d.country || null,
   };
 }
 
@@ -191,14 +190,11 @@ export default function ProviderDetailsFields({
           <Label>Location</Label>
           <Input placeholder="e.g. Kenyatta Avenue" value={value.location} onChange={set("location")} />
         </div>
-        <div>
-          <Label>Region / county</Label>
-          <Input placeholder="e.g. Nairobi" value={value.region} onChange={set("region")} />
-        </div>
-        <div>
-          <Label>Rate (KES)</Label>
-          <Input type="number" placeholder="e.g. 1500" value={value.rates} onChange={set("rates")} />
-        </div>
+        <CountryRegionFields
+          country={value.country}
+          region={value.region}
+          onChange={(next) => onChange({ ...value, ...next })}
+        />
       </div>
     </div>
   );

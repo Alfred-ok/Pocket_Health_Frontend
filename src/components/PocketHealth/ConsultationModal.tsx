@@ -9,10 +9,12 @@ import { useProfilesStore } from "../../store/profilesStore";
 import { feeLabel } from "../../constants/providerCategories";
 import { VideoIcon, AudioIcon, ChatIcon } from "../../icons";
 import type { Consultation, Provider } from "../../types/pocketHealth";
+import { feeFor } from "../../utils/rates";
 import { visitLabel, type VisitType } from "../../constants/visitTypes";
 import {
   EmptyState,
   ErrorNote,
+  FeeAmount,
   FlowStepper,
   ProfilePicker,
   VisitTypePicker,
@@ -114,9 +116,10 @@ const ConsultationModal: React.FC<ConsultationModalProps> = ({
   }, [isOpen, initialCallType, initialVisitType, patientProfileId, user?.userId]);
 
   const chosen = CALL_TYPES.find((c) => c.value === callType) ?? null;
-  const fee = formatKes(provider.rates);
+  const feeKes = feeFor(provider, "virtual", visitType);
+  const fee = formatKes(feeKes);
   const forProfile = profiles.find((p) => p.profileId === profileId) ?? null;
-  const lowBalance = balance != null && provider.rates != null && balance < Number(provider.rates);
+  const lowBalance = balance != null && feeKes != null && balance < feeKes;
 
   const handleCreate = async () => {
     if (!profileId || !callType) return;
@@ -139,7 +142,7 @@ const ConsultationModal: React.FC<ConsultationModalProps> = ({
   const typeStep = (
     <>
       <ProfilePicker profiles={profiles} value={profileId} onChange={setProfileId} question="Who is this consultation for?" />
-      <VisitTypePicker mode="virtual" value={visitType} onChange={setVisitType} />
+      <VisitTypePicker provider={provider} mode="virtual" value={visitType} onChange={setVisitType} />
 
       <p className="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">How would you like to consult?</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -203,7 +206,9 @@ const ConsultationModal: React.FC<ConsultationModalProps> = ({
           {fee && (
             <div>
               <dt className="text-gray-400">{feeLabel(provider.category)}</dt>
-              <dd className="font-medium text-gray-800 dark:text-white/90">{fee}</dd>
+              <dd className="font-medium text-gray-800 dark:text-white/90">
+                <FeeAmount provider={provider} mode="virtual" type={visitType} />
+              </dd>
             </div>
           )}
           {balance != null && (
@@ -275,7 +280,7 @@ const ConsultationModal: React.FC<ConsultationModalProps> = ({
         <ProviderAside provider={provider} footnote="Virtual consultations start right away; there's no time slot to pick.">
           {fee && (
             <SummaryRow icon="💳" label={feeLabel(provider.category)}>
-              {fee}
+              <FeeAmount provider={provider} mode="virtual" type={visitType} />
             </SummaryRow>
           )}
           <SummaryRow icon="🏥" label="Visit">

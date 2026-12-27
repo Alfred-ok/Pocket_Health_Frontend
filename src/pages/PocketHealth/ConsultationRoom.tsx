@@ -6,6 +6,7 @@ import Badge from "../../components/ui/badge/Badge";
 import Button from "../../components/ui/button/Button";
 import MedicalRequestPanel from "../../components/PocketHealth/MedicalRequestPanel";
 import LeaveReviewModal from "../../components/PocketHealth/LeaveReviewModal";
+import ProviderQuickMenu from "../../components/PocketHealth/ProviderQuickMenu";
 import LiveRoom from "../../components/PocketHealth/LiveRoom";
 import { useModal } from "../../hooks/useModal";
 import { useAuthStore } from "../../store/authStore";
@@ -87,7 +88,6 @@ export default function ConsultationRoom() {
         await consultationsApi.update(consultation.consultationId, {
           status: "completed",
           endedAt: new Date().toISOString(),
-          amountCharged: consultation.provider.rates ?? undefined,
         })
       );
     } catch {
@@ -126,9 +126,17 @@ export default function ConsultationRoom() {
               <h1 className="text-lg font-semibold text-gray-800 dark:text-white/90 capitalize">
                 {consultation.callType} consultation
               </h1>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                {role === "provider" ? patientName(consultation) : consultation.provider.providerName}
-              </p>
+              {/* Only once it's over, so nobody leaves a live call by accident. */}
+              {role !== "provider" && ["completed", "cancelled"].includes(consultation.status) ? (
+                <ProviderQuickMenu
+                  provider={consultation.provider}
+                  className="text-sm font-medium text-brand-600 dark:text-brand-400"
+                />
+              ) : (
+                <p className="text-sm text-gray-500 dark:text-gray-400">
+                  {role === "provider" ? patientName(consultation) : consultation.provider.providerName}
+                </p>
+              )}
             </div>
           </div>
           <Badge color={statusColor[consultation.status] ?? "light"} size="md">

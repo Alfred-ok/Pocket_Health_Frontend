@@ -10,28 +10,49 @@ export function useAudioRecorder() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const blobRef = useRef<Blob | null>(null);
+  // Changes on every start/reset, so a recording that was thrown away can't come back late.
+  const sessionRef = useRef(0);
 
-  const stopTimer = () => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  const stop = useCallback(() => {
-    mediaRecorderRef.current?.stop();
+  const releaseMic = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
-    stopTimer();
+    streamRef.current = null;
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
   }, []);
 
-  const start = useCallback(async () => {
-    setError(null);
+  /** Stops if still recording and gives back whatever was captured. */
+  const finish = useCallback((): Promise<Blob | null> => {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state === "inactive") return Promise.resolve(blobRef.current);
+    return new Promise((resolve) => {
+      recorder.addEventListener("stop", () => resolve(blobRef.current), { once: true });
+      recorder.stop();
+      releaseMic();
+    });
+  }, [releaseMic]);
+
+  const stop = useCallback(() => void finish(), [finish]);
+
+  /** Throws the recording away and switches the microphone off. */
+  const reset = useCallback(() => {
+    sessionRef.current++;
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+    recorderRef.current = null;
+    blobRef.current = null;
+    releaseMic();
+    setStatus("idle");
     setAudioBlob(null);
-    chunksRef.current = [];
+    setElapsedSeconds(0);
+    setError(null);
+  }, [releaseMic]);
+
+  const start = useCallback(async () => {
+    reset();
+    const session = sessionRef.current;
 
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       setError("Audio recording isn't supported in this browser.");
@@ -40,46 +61,46 @@ export function useAudioRecorder() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (session !== sessionRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       streamRef.current = stream;
       const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
+      recorderRef.current = recorder;
+      const chunks: Blob[] = [];
 
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
+        if (e.data.size > 0) chunks.push(e.data);
       };
       recorder.onstop = () => {
-        setAudioBlob(new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" }));
+        if (session !== sessionRef.current) return;
+        blobRef.current = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        setAudioBlob(blobRef.current);
         setStatus("stopped");
       };
 
       recorder.start();
       setStatus("recording");
-      setElapsedSeconds(0);
+      const startedAt = Date.now();
       timerRef.current = setInterval(() => {
-        setElapsedSeconds((s) => {
-          const next = s + 1;
-          if (next >= MAX_SECONDS) stop();
-          return next;
-        });
-      }, 1000);
+        const seconds = Math.floor((Date.now() - startedAt) / 1000);
+        setElapsedSeconds(Math.min(seconds, MAX_SECONDS));
+        if (seconds >= MAX_SECONDS) stop();
+      }, 500);
     } catch {
-      setError("Microphone access was denied or unavailable.");
+      if (session === sessionRef.current) setError("Microphone access was denied or unavailable.");
     }
-  }, [stop]);
+  }, [reset, stop]);
 
-  const reset = useCallback(() => {
-    setStatus("idle");
-    setAudioBlob(null);
-    setElapsedSeconds(0);
-    setError(null);
-  }, []);
+  useEffect(
+    () => () => {
+      sessionRef.current++;
+      if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+      releaseMic();
+    },
+    [releaseMic]
+  );
 
-  useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      stopTimer();
-    };
-  }, []);
-
-  return { status, audioBlob, elapsedSeconds, error, maxSeconds: MAX_SECONDS, start, stop, reset };
+  return { status, audioBlob, elapsedSeconds, error, maxSeconds: MAX_SECONDS, start, stop, finish, reset };
 }

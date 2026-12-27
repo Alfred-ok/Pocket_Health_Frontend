@@ -14,13 +14,13 @@ import ProviderDetail from "./pages/PocketHealth/ProviderDetail";
 import Consultations from "./pages/PocketHealth/Consultations";
 import Appointments from "./pages/PocketHealth/Appointments";
 import Schedule from "./pages/PocketHealth/Schedule";
+import Rates from "./pages/PocketHealth/Rates";
 import WalletPage from "./pages/PocketHealth/Wallet";
-import HealthInfoPage from "./pages/PocketHealth/HealthInfo";
+import ProfileInfo from "./pages/PocketHealth/ProfileInfo";
 import Documents from "./pages/PocketHealth/Documents";
 import Reviews from "./pages/PocketHealth/Reviews";
 import ConsultationRoom from "./pages/PocketHealth/ConsultationRoom";
 import MedicalRequests from "./pages/PocketHealth/MedicalRequests";
-import InsurancePage from "./pages/PocketHealth/Insurance";
 import HealthModulePage from "./pages/PocketHealth/HealthModule";
 import Emergency from "./pages/PocketHealth/Emergency";
 import Notifications from "./pages/PocketHealth/Notifications";
@@ -74,17 +74,15 @@ export default function App() {
               </RoleGuard>
             }/>
 
-            <Route path="/health-info" element={
+            <Route path="/profile-info" element={
               <RoleGuard allowedRoles={["patient","admin"]}>
-                <HealthInfoPage />
+                <ProfileInfo />
               </RoleGuard>
             }/>
 
-            <Route path="/insurance" element={
-              <RoleGuard allowedRoles={["patient","admin"]}>
-                <InsurancePage />
-              </RoleGuard>
-            }/>
+            {/* Health info and insurance are now tabs of Profile Info; keep old links working. */}
+            <Route path="/health-info" element={<Navigate to="/profile-info?tab=health-info" replace />} />
+            <Route path="/insurance" element={<Navigate to="/profile-info?tab=insurance" replace />} />
 
             <Route path="/health-library/:moduleKey" element={
               <RoleGuard allowedRoles={["patient","admin"]}>
@@ -108,6 +106,12 @@ export default function App() {
             <Route path="/schedule" element={
               <RoleGuard allowedRoles={["provider","admin"]}>
                 <Schedule />
+              </RoleGuard>
+            }/>
+
+            <Route path="/rates" element={
+              <RoleGuard allowedRoles={["provider","admin"]}>
+                <Rates />
               </RoleGuard>
             }/>
 

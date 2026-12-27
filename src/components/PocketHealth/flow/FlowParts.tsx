@@ -1,5 +1,7 @@
 import { categoryLabels } from "../../../constants/providerCategories";
+import { placeOf } from "../../../constants/countries";
 import type { Profile, Provider } from "../../../types/pocketHealth";
+import { discountLabel, feeFor, rateFor } from "../../../utils/rates";
 import { MODE_LABEL, VISIT_TYPES, type VisitMode, type VisitType } from "../../../constants/visitTypes";
 
 /** Shared building blocks for the booking and virtual-consultation flows, so both look and behave alike. */
@@ -16,9 +18,24 @@ export const providerInitials = (name: string) =>
 export const providerSpecialty = (p: Provider) =>
   p.specialty ?? (p.category ? categoryLabels[p.category] ?? p.category : "");
 
-export const providerPlace = (p: Provider) => [p.location, p.region].filter(Boolean).join(", ");
+export const providerPlace = (p: Provider) => placeOf(p);
 
 export const formatKes = (n: number | null | undefined) => (n != null ? `KES ${Number(n).toLocaleString()}` : null);
+
+/** The fee for one kind of visit, with the original rate struck through when discounted. */
+export function FeeAmount({ provider, mode, type }: { provider: Provider; mode: VisitMode; type: VisitType }) {
+  const discount = discountLabel(provider);
+  return (
+    <>
+      {formatKes(feeFor(provider, mode, type))}
+      {discount && (
+        <span className="ml-1.5 text-xs font-normal text-gray-400">
+          <s>{formatKes(rateFor(provider, mode, type))}</s> <span className="text-success-600">{discount}</span>
+        </span>
+      )}
+    </>
+  );
+}
 
 export const profileName = (p: Profile) => [p.otherNames, p.surname].filter(Boolean).join(" ") || "Unnamed";
 
@@ -131,12 +148,14 @@ export function ProfilePicker({
   );
 }
 
-/** Regular vs Review choice, worded for in-person or virtual visits. */
+/** Regular vs Review choice with its price, worded for in-person or virtual visits. */
 export function VisitTypePicker({
+  provider,
   mode,
   value,
   onChange,
 }: {
+  provider: Provider;
   mode: VisitMode;
   value: VisitType;
   onChange: (v: VisitType) => void;
@@ -174,6 +193,13 @@ export function VisitTypePicker({
                   {MODE_LABEL[mode]} {t.label.toLowerCase()}
                 </span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">{t.blurb[mode]}</span>
+                <span className="mt-1 block text-sm font-medium text-gray-800 dark:text-white/90">
+                  {feeFor(provider, mode, t.value) != null ? (
+                    <FeeAmount provider={provider} mode={mode} type={t.value} />
+                  ) : (
+                    "Rate on request"
+                  )}
+                </span>
               </span>
             </button>
           );

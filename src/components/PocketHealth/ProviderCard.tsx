@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { DollarLineIcon, ShootingStarIcon, TimeIcon } from "../../icons";
 import Badge from "../ui/badge/Badge";
 import { categoryLabels, categoryColors } from "../../constants/providerCategories";
+import { discountLabel, priceLabel } from "../../utils/rates";
 import type { Provider } from "../../types/pocketHealth";
 
 const FALLBACK_AVATAR = "/images/ClinicsAvatar.jpg";
@@ -24,6 +25,8 @@ const INTENT_CTA: Record<ProviderIntent, string> = {
 
 const ProviderCard: React.FC<ProviderCardProps> = ({ provider, rating, intent, visit }) => {
   const categoryLabel = categoryLabels[provider.category ?? ""] ?? provider.category ?? "Provider";
+  const price = priceLabel(provider, intent === "book" ? "in_person" : intent === "consult" ? "virtual" : undefined);
+  const discount = discountLabel(provider);
   const metaLine = [provider.region, provider.location].filter(Boolean).join(" · ");
 
   return (
@@ -63,7 +66,10 @@ const ProviderCard: React.FC<ProviderCardProps> = ({ provider, rating, intent, v
         </div>
         <div className="flex items-center justify-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
           <DollarLineIcon className="size-4 text-gray-400" />
-          {provider.rates != null ? `KES ${Number(provider.rates).toLocaleString()}` : "Rate on request"}
+          <span>
+            {price ?? "Rate on request"}
+            {price && discount && <span className="block font-medium text-success-600">{discount}</span>}
+          </span>
         </div>
       </div>
 

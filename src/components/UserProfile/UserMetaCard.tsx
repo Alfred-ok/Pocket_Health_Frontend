@@ -1,12 +1,16 @@
+import { useNavigate } from "react-router";
+import { HEALTH_INFO_LINK } from "../../config/profileInfoTabs";
+import { RATES_PATH } from "../../utils/rates";
 import { useAuthStore } from "../../store/authStore";
 import { useMyProfile } from "../../hooks/useMyProfile";
-import { useProfileCompletion, type CompletionKey } from "../../store/profileCompletionStore";
+import { selectOwnProfile, useProfileCompletion, type CompletionKey } from "../../store/profileCompletionStore";
 import RoleBadge from "../common/RoleBadge";
 import Badge from "../ui/badge/Badge";
 
-/** Where each completion step lives on the Profile page (see UserProfiles). */
-export const SECTION_IDS: Record<CompletionKey, string> = {
+/** Where each completion step lives in the profile section; health info and rates have their own pages. */
+export const SECTION_IDS: Record<Exclude<CompletionKey, "healthInfo" | "rates">, string> = {
   personal: "personal-info",
+  payee: "payee-details",
   provider: "provider-details",
   nextOfKin: "next-of-kin",
 };
@@ -45,13 +49,21 @@ function ProgressRing({ percent }: { percent: number }) {
   );
 }
 
-const scrollTo = (key: CompletionKey) =>
+const scrollTo = (key: keyof typeof SECTION_IDS) =>
   document.getElementById(SECTION_IDS[key])?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 export default function UserMetaCard() {
+  const navigate = useNavigate();
   const { user } = useAuthStore();
   const { profile } = useMyProfile();
   const { steps, percent, ready } = useProfileCompletion();
+
+  const openStep = (key: CompletionKey) => {
+    if (key === "rates") return navigate(RATES_PATH);
+    if (key !== "healthInfo") return scrollTo(key);
+    selectOwnProfile();
+    navigate(HEALTH_INFO_LINK);
+  };
 
   const fullName = profile ? [profile.otherNames, profile.surname].filter(Boolean).join(" ") : "";
   const location = profile ? [profile.residence, profile.region].filter(Boolean).join(", ") : "";
@@ -96,7 +108,7 @@ export default function UserMetaCard() {
                 {steps.map((s) => (
                   <li key={s.key}>
                     <button
-                      onClick={() => scrollTo(s.key)}
+                      onClick={() => openStep(s.key)}
                       className="group flex w-full items-center gap-2 text-left text-sm"
                     >
                       <span

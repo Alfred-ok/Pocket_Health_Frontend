@@ -1,9 +1,11 @@
 import axios from "axios";
 
 const api = axios.create({
-  // Local development: Vite forwards /api to localhost:8080 (see vite.config.ts)
-  baseURL: "/api/v1",
-  //baseURL: "https://pocket-health-backend.onrender.com/api/v1/",
+  // Local development: Vite forwards /api to localhost:8080 (see vite.config.ts).
+  // Production builds call the hosted backend; VITE_API_URL overrides its address.
+  baseURL: import.meta.env.DEV
+    ? "/api/v1"
+    : import.meta.env.VITE_API_URL || "https://pocket-health-backend.onrender.com/api/v1",
 
   headers: { "Content-Type": "application/json" },
 });
