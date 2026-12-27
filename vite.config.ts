@@ -5,6 +5,19 @@ import { VitePWA } from "vite-plugin-pwa";
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Development server only; none of this affects the production build.
+  server: {
+    allowedHosts: ["whatsbanking.ngrok.dev"],
+    // Forward the API and the consultation WebSocket to the local backend, so one tunnel serves everything.
+    proxy: {
+      "/api": {
+        target: "http://localhost:8080",
+        ws: true,
+        // The backend only accepts known origins, and the tunnel's address isn't one of them.
+        headers: { origin: "http://localhost:5173" },
+      },
+    },
+  },
   plugins: [
     react(),
     svgr({

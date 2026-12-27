@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import PageMeta from "../../components/common/PageMeta";
 import PageBreadcrumb from "../../components/common/PageBreadCrumb";
@@ -6,8 +6,10 @@ import Badge from "../../components/ui/badge/Badge";
 import Button from "../../components/ui/button/Button";
 import MedicalRequestPanel from "../../components/PocketHealth/MedicalRequestPanel";
 import LeaveReviewModal from "../../components/PocketHealth/LeaveReviewModal";
+import LiveRoom from "../../components/PocketHealth/LiveRoom";
 import { useModal } from "../../hooks/useModal";
 import { useAuthStore } from "../../store/authStore";
+import { useConsultationRoom } from "../../hooks/useConsultationRoom";
 import { useActiveProfile } from "../../hooks/useActiveProfile";
 import consultationsApi from "../../api/consultationsApi";
 import { VideoIcon, AudioIcon, ChatIcon } from "../../icons";
@@ -41,6 +43,7 @@ export default function ConsultationRoom() {
   const [loading, setLoading] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
   const [reviewed, setReviewed] = useState(false);
+  const room = useConsultationRoom(id ?? "", consultation?.callType ?? "chat");
 
   const load = () => {
     if (!id) return;
@@ -53,27 +56,40 @@ export default function ConsultationRoom() {
 
   useEffect(load, [id]);
 
-  const handleStart = async () => {
-    if (!consultation) return;
-    setActionError(null);
-    try {
-      await consultationsApi.update(consultation.consultationId, { startedAt: new Date().toISOString() });
-      load();
-    } catch {
-      setActionError("Failed to start consultation.");
-    }
-  };
+  // Updates below use the response instead of load(), which would unmount the page and drop the call.
+
+  // The session starts by itself, once, when both people are in the room.
+  const startRequested = useRef(false);
+  const shouldStart =
+    room.role === "provider" && room.peerPresent && consultation?.status === "scheduled" && !consultation.startedAt;
+  useEffect(() => {
+    if (!shouldStart || !id || startRequested.current) return;
+    startRequested.current = true;
+    consultationsApi
+      .update(id, { startedAt: new Date().toISOString() })
+      .then(setConsultation)
+      .catch(() => {
+        startRequested.current = false;
+        setActionError("Couldn't record the session start. It will be retried when you rejoin.");
+      });
+  }, [shouldStart, id]);
+
+  // The other person ended or cancelled: refresh the status, and the review option with it.
+  useEffect(() => {
+    if (room.status === "ended" && id) consultationsApi.getById(id).then(setConsultation).catch(() => undefined);
+  }, [room.status, id]);
 
   const handleEnd = async () => {
     if (!consultation) return;
     setActionError(null);
     try {
-      await consultationsApi.update(consultation.consultationId, {
-        status: "completed",
-        endedAt: new Date().toISOString(),
-        amountCharged: consultation.provider.rates ?? undefined,
-      });
-      load();
+      setConsultation(
+        await consultationsApi.update(consultation.consultationId, {
+          status: "completed",
+          endedAt: new Date().toISOString(),
+          amountCharged: consultation.provider.rates ?? undefined,
+        })
+      );
     } catch {
       setActionError("Failed to end consultation.");
     }
@@ -83,8 +99,7 @@ export default function ConsultationRoom() {
     if (!consultation) return;
     setActionError(null);
     try {
-      await consultationsApi.update(consultation.consultationId, { status: "cancelled" });
-      load();
+      setConsultation(await consultationsApi.update(consultation.consultationId, { status: "cancelled" }));
     } catch {
       setActionError("Failed to cancel consultation.");
     }
@@ -146,19 +161,17 @@ export default function ConsultationRoom() {
           </div>
         </div>
 
-        <div className="mt-4 rounded-lg bg-gray-50 p-3 text-xs text-gray-500 dark:bg-white/5 dark:text-gray-400">
-          Live video/audio calling isn't wired up yet — this room tracks session status and lets your provider
-          issue prescriptions, referrals and lab orders below.
-        </div>
+        {consultation.status === "scheduled" && (
+          <LiveRoom
+            room={room}
+            callType={consultation.callType}
+            peerName={room.role === "provider" || role === "provider" ? patientName(consultation) : consultation.provider.providerName}
+          />
+        )}
 
         {actionError && <p className="mt-3 text-sm text-error-500">{actionError}</p>}
 
         <div className="mt-4 flex flex-wrap gap-3">
-          {canManage && consultation.status === "scheduled" && !consultation.startedAt && (
-            <Button size="sm" onClick={handleStart}>
-              Start session
-            </Button>
-          )}
           {canManage && consultation.status === "scheduled" && consultation.startedAt && (
             <Button size="sm" onClick={handleEnd}>
               End session

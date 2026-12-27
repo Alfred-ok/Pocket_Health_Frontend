@@ -88,6 +88,12 @@ export interface Consultation {
   visitType?: "regular" | "review" | string;
 }
 
+export interface ConsultationRoomAccess {
+  ticket: string;
+  role: "patient" | "provider";
+  iceServers: RTCIceServer[];
+}
+
 export interface Review {
   reviewId: string;
   reviewerProfile: Profile;

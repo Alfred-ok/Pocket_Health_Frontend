@@ -190,7 +190,7 @@ const ConsultationModal: React.FC<ConsultationModalProps> = ({
         <p className="mt-1 flex items-center gap-2 text-xl font-semibold text-gray-800 dark:text-white/90">
           <chosen.icon className="size-5 text-brand-500" /> {chosen.label}
         </p>
-        <p className="text-sm text-gray-500 dark:text-gray-400">Starts now · the provider is notified as soon as you confirm</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Starts now · the provider is alerted when you join the room</p>
         <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 text-sm dark:border-gray-800 sm:grid-cols-2">
           <div>
             <dt className="text-gray-400">With</dt>
@@ -247,7 +247,7 @@ const ConsultationModal: React.FC<ConsultationModalProps> = ({
       </div>
       <h4 className="text-xl font-semibold text-gray-800 dark:text-white/90">Your {visitLabel("virtual", visitType).toLowerCase()} is ready</h4>
       <p className="mt-1 max-w-sm text-sm text-gray-500 dark:text-gray-400">
-        {provider.providerName} has been notified. Join the {chosen.label.toLowerCase()} room now and wait for them to connect.
+        Join the {chosen.label.toLowerCase()} room now. {provider.providerName} is alerted in the app while you wait.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Button

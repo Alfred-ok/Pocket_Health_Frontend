@@ -1,7 +1,8 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "http://localhost:8080/api/v1",
+  // Local development: Vite forwards /api to localhost:8080 (see vite.config.ts)
+  baseURL: "/api/v1",
   //baseURL: "https://pocket-health-backend.onrender.com/api/v1/",
 
   headers: { "Content-Type": "application/json" },
@@ -26,5 +27,9 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/** WebSocket address on the same backend, e.g. wss://host/api/v1/ws/... */
+export const wsUrl = (path: string) =>
+  new URL(api.defaults.baseURL!, window.location.origin).href.replace(/^http/, "ws").replace(/\/$/, "") + path;
 
 export default api;
